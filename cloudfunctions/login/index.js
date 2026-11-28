@@ -30,7 +30,7 @@
 const cloudbase = require('@cloudbase/js-sdk')
 const contentCheck = require('./contentCheck.js')
 
-const DEFAULT_APPID = 'wx8874a19dbd6fa717'
+const DEFAULT_APPID = 'wx7f6a788f4b8379b0'
 
 /** HTTP 网关适配（保留兼容；但网关调用无 openid，会在身份处被拒绝） */
 function parseEvent(event) {
