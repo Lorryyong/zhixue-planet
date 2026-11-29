@@ -213,6 +213,21 @@ Page({
       answer = this.data.textAnswer
     }
     this.setData({ submitting: true })
+    // 【A 提速】云端模式 + 客观题：先本地判题立即反馈，云端落账转后台异步。
+    // 硬边界：先行反馈只展示对错，不带任何能量数字；能量只认云端返回的 granted（由 cloudStore 累加）。
+    const qObj = s.questions.find(x => x.id === qid)
+    if (this.data.cloudMode && qObj && qt.isObjective(qt.normalizeType(qObj.q_type))) {
+      const pre = cloudStore.preJudge(qid, answer)
+      if (pre) {
+        this.setData({ submitting: false })
+        track.event('answer_submit', { q_type: this.data.qType, correct: pre.correct, fromCloud: true })
+        this.refresh()
+        this._feedbackFx(pre.correct)
+        wx.showToast({ title: pre.correct ? '答对了' : '答错，已加入错题本', icon: 'none' })
+        this._pendingSubmit = this._submitInBackground(qid, answer, pre.correct)
+        return
+      }
+    }
     let r
     if (this.data.cloudMode) {
       try {
@@ -241,6 +256,48 @@ Page({
     this._feedbackFx(!!(r && r.correct))
     wx.showToast({ title: r.correct ? '答对了 +2⚡' : '答错，已加入错题本', icon: 'none' })
     this.showNewBadges(r && r.newBadges)
+  },
+
+  // 【A 提速】后台落账：云端返回后对账——correct 不一致时以云端为准纠正展示（罕见，
+  // 仅标准答案被管理员中途修改时发生）；落账失败自动重试一次，再失败按旧规矩本地
+  // 落账兜底 + 本场切本地模式，保证已先行展示的题目不丢账（云端有幂等查重，重试安全）。
+  // 返回的 Promise 在「云端落账成功或本地兜底完成」后才 resolve，最后一题完成页会等它，
+  // 确保完成页能量/攻克数是云端结算后的最终值。
+  async _submitInBackground(qid, answer, preCorrect) {
+    let r = null
+    try {
+      r = await cloudStore.submitAnswer(qid, answer)
+    } catch (e1) {
+      try { r = await cloudStore.submitAnswer(qid, answer) } catch (e2) { r = null }
+    }
+    // 已进完成页（最后一题结算超时兜底先行进入）后，迟到的落账结果只落账、不再动 UI：
+    // 否则迟到的 refresh 会把用户从完成页拽回题目页、迟到的 toast/徽章弹窗也会叠在完成页上。
+    const uiAlive = !this._finishEntered
+    if (!r) {
+      const s = store.getState()
+      const lr = store.submitAnswer(s, qid, answer)
+      if (uiAlive) {
+        this.setData({ cloudMode: false })
+        wx.showToast({ title: '网络异常，已本地记录', icon: 'none' })
+      }
+      return lr
+    }
+    if (!r.needSelfGrade && uiAlive) {
+      const t = (store.getState() || {}).dailyTask
+      const stillHere = t && t.questionIds && t.questionIds[t.idx || 0] === qid
+      if (r.correct !== preCorrect) {
+        // 以云端为准纠正：结果记录已由 cloudStore 覆盖，这里只纠正仍停留在本题时的展示
+        if (stillHere) {
+          this.refresh()
+          this._feedbackFx(r.correct)
+          wx.showToast({ title: r.correct ? '更正：以云端判分答对' : '更正：以云端判分答错', icon: 'none' })
+        }
+      } else if (stillHere) {
+        this.refresh() // 补显云端回填的掌握度增减
+      }
+    }
+    if (uiAlive) this.showNewBadges(r && r.newBadges)
+    return r
   },
 
   // 即时反馈体感：答对轻震、答错重震；连对计数（≥2 显示）
@@ -360,10 +417,33 @@ Page({
     this.showNewBadges(r && r.newBadges)
   },
 
-  nextQ() {
-    const s = store.getState()
-    const t = s.dailyTask
-    if ((t.idx || 0) + 1 >= t.questionIds.length) {
+  async nextQ() {
+    const s0 = store.getState()
+    const t0 = s0 && s0.dailyTask
+    if (!t0 || !t0.questionIds || !t0.questionIds.length) return
+    if ((t0.idx || 0) + 1 >= t0.questionIds.length) {
+      // 【A 提速】最后一题：完成页的能量滚动与攻克数只认云端落账结果，
+      // 等后台落账（含重试/本地兜底）完成后再结算展示；但等待必须有超时兜底——
+      // 云端调用一旦挂死（承诺永不 settle），超时后按本地既有口径进完成页：
+      // 能量以云端已回的 granted 累计为准，未回部分不估算（finishTask 云端分支正是此口径）。
+      if (this._finishing) return
+      this._finishing = true
+      if (this._pendingSubmit) {
+        wx.showLoading({ title: '结算中…' })
+        try {
+          await Promise.race([
+            this._pendingSubmit,
+            new Promise(res => setTimeout(res, this._settleTimeoutMs || 20000))
+          ])
+        } catch (e) {}
+        wx.hideLoading()
+        this._pendingSubmit = null
+      }
+      // 标记已进完成页：此后迟到的后台落账只落账、不再刷新页面（见 _submitInBackground）
+      this._finishEntered = true
+      const s = store.getState()
+      const t = s.dailyTask
+      if (!t) { this._finishing = false; return }
       store.finishTask(s)
       track.event('task_finish', { count: t.questionIds.length, subject: t.subject || '综合', fromCloud: this.data.cloudMode })
       this.setData({ done: true, last: s.lastQuiz, shownEnergy: 0 })
@@ -377,8 +457,10 @@ Page({
         wx.showToast({ title: '打卡完成！', icon: 'success' })
       }
     } else {
-      t.idx = (t.idx || 0) + 1
-      store.saveState(s)
+      // 推进只依赖本地答题状态，绝不等后台落账（修：此前误用 if 分支内的块级变量 t/s，
+      // 一点「下一题」就抛 ReferenceError、页面纹丝不动，表现为「点了没反应」）
+      t0.idx = (t0.idx || 0) + 1
+      store.saveState(s0)
       this.refresh()
     }
   },

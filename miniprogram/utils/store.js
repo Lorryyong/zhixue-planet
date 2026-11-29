@@ -232,7 +232,11 @@ function submitAnswer(s, qid, sel) {
       }
     }
   }
-  t.results.push({ qid, sel, correct, deltas })
+  // 按 qid 替换或追加：先行判题已写过 pending 记录时本地兜底落账覆盖它，避免 results 出现同题两条
+  const existR = t.results.findIndex(r => r.qid === qid)
+  const recLocal = { qid, sel, correct, deltas }
+  if (existR >= 0) t.results[existR] = recLocal
+  else t.results.push(recLocal)
   saveState(s)
   return { correct, q, deltas }
 }

@@ -186,34 +186,59 @@ function cacheTask(task, questions) {
   return s.dailyTask
 }
 
+// 云端错题行 → 本地错题本结构（全量快照与增量合并共用同一映射，保证两条路径结果一致）
+function mapWrongRow(r) {
+  return {
+    questionId: r.question_id,
+    errorType: r.error_type || (toArr(r.knowledge_tags).length > 1 ? 'concept' : 'knowledge'),
+    errorTypeSource: r.error_type_source || 'auto',
+    stability: Number(r.stability) || 0,
+    difficulty: Number(r.difficulty) || 5,
+    wrongCount: Number(r.wrong_count) || 0,
+    continuousCorrect: Number(r.continuous_correct) || 0,
+    reviewStage: Number(r.review_stage) || 0,
+    nextReviewAt: r.next_review_at,
+    status: r.status || 'active',
+    firstWrongAt: r.first_wrong_at
+  }
+}
+// 云端掌握度行 → 本地掌握度结构（同上，全量/增量共用）
+function mapMasteryRow(r) {
+  return {
+    score: Number(r.score) || 0,
+    total: Number(r.total_answered) || 0,
+    correct: Number(r.total_correct) || 0,
+    trend: r.trend || 'stable'
+  }
+}
+
 function cacheSnapshots(masteryRows, wrongRows) {
   const s = store.getState()
   if (Array.isArray(masteryRows)) {
     const m = {}
-    masteryRows.forEach(r => {
-      m[r.knowledge_id] = {
-        score: Number(r.score) || 0,
-        total: Number(r.total_answered) || 0,
-        correct: Number(r.total_correct) || 0,
-        trend: r.trend || 'stable'
-      }
-    })
+    masteryRows.forEach(r => { m[r.knowledge_id] = mapMasteryRow(r) })
     if (Object.keys(m).length) s.mastery = m
   }
   if (Array.isArray(wrongRows)) {
-    s.wrongbook = wrongRows.map(r => ({
-      questionId: r.question_id,
-      errorType: r.error_type || (toArr(r.knowledge_tags).length > 1 ? 'concept' : 'knowledge'),
-      errorTypeSource: r.error_type_source || 'auto',
-      stability: Number(r.stability) || 0,
-      difficulty: Number(r.difficulty) || 5,
-      wrongCount: Number(r.wrong_count) || 0,
-      continuousCorrect: Number(r.continuous_correct) || 0,
-      reviewStage: Number(r.review_stage) || 0,
-      nextReviewAt: r.next_review_at,
-      status: r.status || 'active',
-      firstWrongAt: r.first_wrong_at
-    }))
+    s.wrongbook = wrongRows.map(mapWrongRow)
+  }
+  store.saveState(s)
+}
+
+/* 【B 提速】增量合并：submitAnswer 中间题只回本次变更行，前端按行合并进本地缓存。
+ * 合并语义与 cacheSnapshots 的全量替换等价（同一映射、按 knowledge_id / questionId 覆盖或新增）；
+ * 任务完成时云端仍回一次全量快照整体对齐，兜底任何增量漂移。 */
+function applyDeltas(masteryDeltas, wrongDelta) {
+  if (!Array.isArray(masteryDeltas) && !wrongDelta) return
+  const s = store.getState()
+  if (Array.isArray(masteryDeltas)) {
+    masteryDeltas.forEach(r => { if (r && r.knowledge_id) s.mastery[r.knowledge_id] = mapMasteryRow(r) })
+  }
+  if (wrongDelta && wrongDelta.question_id) {
+    const mapped = mapWrongRow(wrongDelta)
+    const i = (s.wrongbook || []).findIndex(w => w.questionId === mapped.questionId)
+    if (i >= 0) s.wrongbook[i] = mapped
+    else s.wrongbook.push(mapped)
   }
   store.saveState(s)
 }
@@ -253,7 +278,7 @@ function setPreferredSubject(s) {
 // 提交单题作答：云端权威批改（客观题自动 / 主观题 AI，失败可自评），回写快照与反馈
 // answer: 单选=下标数字, 多选=下标数组, 填空=文本数组, 主观题=文本
 // selfGrade: 主观题 AI 不可用时的自评结果（true=答对）
-async function submitAnswer(qid, answer, selfGrade) {
+async function submitAnswerImpl(qid, answer, selfGrade) {
   const s = store.getState()
   const t = s.dailyTask
   const q = s.questions.find(x => x.id === qid)
@@ -273,7 +298,12 @@ async function submitAnswer(qid, answer, selfGrade) {
   }
 
   const correct = !!r.correct
-  cacheSnapshots(r.mastery, r.wrongbook)
+  // 【B 提速】回包带全量数组（任务完成/幂等重复）→ 全量替换；中间题只有增量 → 增量合并
+  if (Array.isArray(r.mastery) || Array.isArray(r.wrongbook)) {
+    cacheSnapshots(r.mastery, r.wrongbook)
+  } else {
+    applyDeltas(r.masteryDeltas, r.wrongDelta)
+  }
   if (r.gamification) {
     try { store.applyCloudGamification(store.getState(), r.gamification) } catch (e) {}
   }
@@ -302,6 +332,40 @@ async function submitAnswer(qid, answer, selfGrade) {
     try { settings.applyMakeupResult(r.makeupResult) } catch (e) {}
   }
   return { correct, q, deltas, granted: Number(r.granted) || 0, conqueredNow: !!r.conqueredNow, gradedBy: r.gradedBy, score: r.score, maxScore: r.maxScore, aiComment: r.aiComment, newBadges: r.newBadges || [], makeupResult: r.makeupResult || null, fromCloud: true }
+}
+
+/* 【A 提速】提交串行队列：先行判题后落账转入后台，必须逐题顺序落账——
+ * 否则两题并发提交会在云端的任务进度/能量账本上读-改-写互相覆盖（丢计数/丢能量）。
+ * 所有 submitAnswer 调用（普通提交与自评提交）统一排队。 */
+let _submitChain = Promise.resolve()
+function submitAnswer(qid, answer, selfGrade) {
+  const p = _submitChain.then(function () { return submitAnswerImpl(qid, answer, selfGrade) })
+  _submitChain = p.then(function () {}, function () {})
+  return p
+}
+
+/* 【A 提速】客观题本地先行判题：用与云端同一份 judgeObjective 先算对错，
+ * 把「待云端」的先行结果写进 dailyTask.results（pending 标记），供答题页立即展示反馈；
+ * 云端落账返回后 submitAnswerImpl 会以权威结果覆盖同一条记录（按 qid 替换），不一致时以云端为准。
+ * 只判对错、不碰能量：能量数字一律等云端 granted 回来后才累加（硬边界）。
+ * 主观题返回 null（维持等 AI/自评的原流程）。 */
+function preJudge(qid, answer) {
+  const s = store.getState()
+  const q = s.questions.find(x => x.id === qid)
+  if (!q) return null
+  if (!qt.isObjective(qt.normalizeType(q.q_type))) return null
+  const jr = qt.judgeObjective(q, answer)
+  if (!jr) return null
+  const correct = !!jr.correct
+  if (s.dailyTask) {
+    s.dailyTask.results = s.dailyTask.results || []
+    const rec = { qid, answer, sel: answer, correct, deltas: [], gradedBy: 'auto', pending: true }
+    const exist = s.dailyTask.results.findIndex(x => x.qid === qid)
+    if (exist >= 0) s.dailyTask.results[exist] = rec
+    else s.dailyTask.results.push(rec)
+    store.saveState(s)
+  }
+  return { correct, q }
 }
 
 // P0-1 错因自选：把某道错题的错因改为学生自选四分类（云端落库 + 本地缓存同步）
@@ -613,7 +677,7 @@ async function handleFeedback(id, handleAction, patch, note) {
 
 module.exports = {
   STUDENT_ID, getStudentId,
-  composeTask, todayBoard, getBoard, submitAnswer, setErrorType, reviewAnswer, recognize, importExcel, confirmPaper, updateQuestion, loadPaper,
+  composeTask, todayBoard, getBoard, submitAnswer, preJudge, applyDeltas, setErrorType, reviewAnswer, recognize, importExcel, confirmPaper, updateQuestion, loadPaper,
   listSources, setSourceEnabled, loadSource,
   deleteQuestion, deleteSource, listAllSources, listGroupQuestions, promoteSourceToSystem,
   submitFeedback, listFeedback, handleFeedback,

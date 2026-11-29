@@ -103,13 +103,20 @@ async function aiGradeQuestion(q, answer) {
       '满分：' + maxScore,
       '学生作答：' + String(answer == null ? '' : answer)
     ].join('\n')
-    const res = await model.generateText({
-      model: modelName,
-      messages: [
-        { role: 'system', content: qt.AI_GRADE_SYSTEM },
-        { role: 'user', content: userText }
-      ]
-    })
+    // 【E 提速】AI 判分加业务超时：18 秒未返回即抛错，由外层 catch 降级自评，
+    // 避免 AI 偶发卡死时学生干等到 SDK 的 120 秒上限。
+    const res = await Promise.race([
+      model.generateText({
+        model: modelName,
+        messages: [
+          { role: 'system', content: qt.AI_GRADE_SYSTEM },
+          { role: 'user', content: userText }
+        ]
+      }),
+      new Promise(function (resolve, reject) {
+        setTimeout(function () { reject(new Error('AI 判分超时（18s）')) }, 18000)
+      })
+    ])
     const raw = res && res.text
     if (!raw) return null
     const s = String(raw).replace(/```(?:json)?/gi, '').trim()
@@ -144,10 +151,21 @@ async function refreshAccCache(db, studentId) {
   const curStart = y + '-' + pad(mo + 1) + '-01'
   const pm = mo === 0 ? 11 : mo - 1, py = mo === 0 ? y - 1 : y
   const prevStart = py + '-' + pad(pm + 1) + '-01'
-  const fromISO = new Date(new Date(prevStart + 'T00:00:00Z').getTime() - 8 * 3600 * 1000).toISOString()
-  const ar = await db.from('zx_answer_record').select('answered_at,is_correct,needs_self_grade,self_graded')
-    .eq('student_id', studentId).gte('answered_at', fromISO).limit(20000)
-  const rows = (ar && ar.data) || []
+  // 【D 提速】聚合只需两个窗口：本月 1 日→明天、上月 1 日→上月第 dom 天（上月同期），
+  // 窗口外的数据 build() 本来就会丢弃。按窗口分开查，避免整段历史全量拉回（旧版 limit 20000）。
+  const bjStartMs = function (dateStr) { return new Date(dateStr + 'T00:00:00Z').getTime() - 8 * 3600 * 1000 }
+  const prevFrom = new Date(bjStartMs(prevStart)).toISOString()
+  const prevTo = new Date(bjStartMs(prevStart) + dom * 86400000).toISOString()
+  const curFrom = new Date(bjStartMs(curStart)).toISOString()
+  const curTo = new Date(bjStartMs(todayBJ) + 86400000).toISOString()
+  const accCols = 'answered_at,is_correct,needs_self_grade,self_graded'
+  const [arPrev, arCur] = await Promise.all([
+    db.from('zx_answer_record').select(accCols)
+      .eq('student_id', studentId).gte('answered_at', prevFrom).lt('answered_at', prevTo).limit(5000),
+    db.from('zx_answer_record').select(accCols)
+      .eq('student_id', studentId).gte('answered_at', curFrom).lt('answered_at', curTo).limit(5000)
+  ])
+  const rows = [].concat((arPrev && arPrev.data) || [], (arCur && arCur.data) || [])
   const build = function (startStr) {
     const base = new Date(startStr + 'T00:00:00Z').getTime()
     const byDay = {}
@@ -175,7 +193,7 @@ async function refreshAccCache(db, studentId) {
   return data
 }
 
-exports.main = async (event) => {
+exports.main = async (event, context) => {
   const p = parseEvent(event)
   const { questionId, answer, selfGrade, knowledgeTags, subject, taskId } = p
   // 【安全】身份只认微信云调用注入的 openid，忽略前端传入的 studentId
@@ -344,8 +362,19 @@ exports.main = async (event) => {
   if (!questionId) return respond(event, { code: -1, message: '缺少 questionId' })
 
   try {
-    // 0) 读取云端题目，拿到题型与标准答案（判分以云端为准，绝不信任前端 correct）
-    const qr = await db.from('zx_questions').select('*').eq('id', questionId).limit(1)
+    // 【C 提速】互不依赖的读一次性并行发出（题目/任务/幂等查重/用户设置/错题行/养成行），
+    // 后续各节全部复用这批结果，不再逐节串行查（旧版全流程约 16–19 次串行往返）。
+    // 校验与报错顺序与旧版一致：题目存在→题目归属→任务归属→任务包含→幂等。
+    const [qr, trPre, prior, uPre, wbPre, gmPre] = await Promise.all([
+      db.from('zx_questions').select('*').eq('id', questionId).limit(1),
+      taskId ? db.from('zx_daily_tasks').select('*').eq('id', taskId).limit(1) : Promise.resolve(null),
+      db.from('zx_answer_record').select('*')
+        .eq('student_id', studentId).eq('question_id', questionId).limit(50),
+      db.from('zx_users').select('settings').eq('openid', studentId).limit(1),
+      db.from('zx_wrongbook').select('*').eq('student_id', studentId).eq('question_id', questionId).limit(1),
+      db.from('zx_gamification').select('*').eq('student_id', studentId).limit(1)
+    ])
+    // 0) 云端题目（判分以云端为准，绝不信任前端 correct）
     const q = qr.data && qr.data[0]
     if (!q) return respond(event, { code: -404, message: '题目不存在' })
 
@@ -353,10 +382,10 @@ exports.main = async (event) => {
     if (q.student_id && q.student_id !== studentId && q.student_id !== 'demo_student') {
       return respond(event, { code: -403, message: '题目不属于当前用户' })
     }
-    // 【安全 v1.9.4】任务归属校验：题目必须在本次打卡任务内
+    // 【安全 v1.9.4】任务归属校验：题目必须在本次打卡任务内；任务行缓存下来供第 4 节复用
+    let taskRowCache = null
     if (taskId) {
-      const tr = await db.from('zx_daily_tasks').select('*').eq('id', taskId).limit(1)
-      const taskRow = tr.data && tr.data[0]
+      const taskRow = trPre && trPre.data && trPre.data[0]
       if (!taskRow || taskRow.student_id !== studentId) {
         return respond(event, { code: -403, message: '打卡任务不存在或无权访问' })
       }
@@ -364,12 +393,20 @@ exports.main = async (event) => {
       if (taskQids.length && taskQids.indexOf(questionId) < 0) {
         return respond(event, { code: -403, message: '该题目不在当前打卡任务中' })
       }
+      taskRowCache = taskRow
     }
+    // 用户设置解析一次：第 3 节复习方案与第 5 节补签结算共用（旧版各查一次）
+    let settingsObj = null
+    try {
+      const uRow = uPre && uPre.data && uPre.data[0]
+      let st = uRow && uRow.settings
+      if (typeof st === 'string') { try { st = JSON.parse(st) } catch (e) { st = null } }
+      if (st && typeof st === 'object') settingsObj = st
+    } catch (e) { /* 设置读取失败用默认方案 */ }
 
     // 【防刷 v1.9.4】幂等：同一题在同一任务（无 taskId 时按当天）内只允许计分一次。
     // needs_self_grade=true 的占位记录是「AI 判分失败待自评」，不算已答，允许自评后正式提交。
-    const prior = await db.from('zx_answer_record').select('*')
-      .eq('student_id', studentId).eq('question_id', questionId).limit(50)
+    // （查重记录已在开头并行批次中读回，这里直接判定。）
     const todayKey = beijingDate()
     const already = (prior.data || []).find(function (r) {
       if (r.needs_self_grade === true) return false
@@ -383,8 +420,7 @@ exports.main = async (event) => {
       ])
       let gDup = null
       try {
-        const gRes = await db.from('zx_gamification').select('*').eq('student_id', studentId).limit(1)
-        const grow = gRes.data && gRes.data[0]
+        const grow = gmPre && gmPre.data && gmPre.data[0]
         if (grow) gDup = {
           energy: Number(grow.energy || 0), level: Number(grow.level || 1),
           streak: Number(grow.streak || 0), checkinDates: parseArr(grow.checkin_dates),
@@ -477,8 +513,11 @@ exports.main = async (event) => {
     }
 
     // 2) 更新每个知识点掌握度，并记录增减 delta
+    // 【C 提速】多标签互不依赖，改为并行处理（旧版 for 循环逐个串行 select+update）；
+    // 【B 提速】同时收集每个标签更新后的完整行 masteryDeltas，回包只回增量、不再回全量快照。
     const deltas = []
-    for (const kid of (tags || [])) {
+    const masteryDeltas = []
+    const masteryResults = await Promise.all((tags || []).map(async function (kid) {
       const cur = await db.from('zx_mastery')
         .select('*').eq('student_id', studentId).eq('knowledge_id', kid).limit(1)
       const row = cur.data && cur.data[0]
@@ -492,18 +531,22 @@ exports.main = async (event) => {
         await db.from('zx_mastery').update({
           score, total_answered: total, total_correct: corr, trend, updated_at: nowIso
         }).eq('id', row.id)
-        deltas.push({ tag: kid, d: Math.round(score - s) })
-      } else {
-        const score = correct ? 62 : 35
-        await db.from('zx_mastery').insert({
-          id: genId('m'), student_id: studentId, knowledge_id: kid,
-          subject: subject || q.subject || null, score, total_answered: 1,
-          total_correct: correct ? 1 : 0, trend: correct ? 'rising' : 'falling',
-          updated_at: nowIso
-        })
-        deltas.push({ tag: kid, d: correct ? 12 : -15 })
+        return {
+          delta: { tag: kid, d: Math.round(score - s) },
+          row: Object.assign({}, row, { score: score, total_answered: total, total_correct: corr, trend: trend, updated_at: nowIso })
+        }
       }
-    }
+      const newScore = correct ? 62 : 35
+      const newRow = {
+        id: genId('m'), student_id: studentId, knowledge_id: kid,
+        subject: subject || q.subject || null, score: newScore, total_answered: 1,
+        total_correct: correct ? 1 : 0, trend: correct ? 'rising' : 'falling',
+        updated_at: nowIso
+      }
+      await db.from('zx_mastery').insert(newRow)
+      return { delta: { tag: kid, d: correct ? 12 : -15 }, row: newRow }
+    }))
+    masteryResults.forEach(function (mr) { deltas.push(mr.delta); masteryDeltas.push(mr.row) })
 
     // 3) 维护错题本（答错新增/重置排期；答对按简化 FSRS 递进，P0-2）
     // 调度模型：每道错题维护 stability（记忆稳定性，天）与 difficulty（1-10）。
@@ -513,15 +556,12 @@ exports.main = async (event) => {
     const PLAN_FACTOR = { intensive: 0.7, standard: 1.0, relaxed: 1.4 }
     let planFactor = 1.0
     let reviewPlan = 'standard'
-    try {
-      const uRes = await db.from('zx_users').select('settings').eq('openid', studentId).limit(1)
-      const uRow = uRes.data && uRes.data[0]
-      let st = uRow && uRow.settings
-      if (typeof st === 'string') { try { st = JSON.parse(st) } catch (e) { st = null } }
-      const plan = (st && typeof st === 'object' && st.checkin && st.checkin.reviewPlan) || 'standard'
+    // 【C 提速】设置已在开头并行批次读回并解析（settingsObj），这里直接取复习方案
+    {
+      const plan = (settingsObj && settingsObj.checkin && settingsObj.checkin.reviewPlan) || 'standard'
       reviewPlan = plan
       if (PLAN_FACTOR[plan]) planFactor = PLAN_FACTOR[plan]
-    } catch (e) { /* 设置读取失败用标准系数 */ }
+    }
     // 艾宾浩斯方案：不走 FSRS，按遗忘曲线固定间隔阶梯（天）推进，答错回起点
     const EBB_LADDER = [1, 2, 4, 7, 15, 30]
     const isEbb = reviewPlan === 'ebbinghaus'
@@ -533,9 +573,9 @@ exports.main = async (event) => {
       return STAGE_STABILITY[stg]
     }
 
-    const wb = await db.from('zx_wrongbook')
-      .select('*').eq('student_id', studentId).eq('question_id', questionId).limit(1)
-    const w = wb.data && wb.data[0]
+    // 【C 提速】错题行已在开头并行批次读回；【B 提速】wrongDelta 记录本次更新后的完整行供前端增量合并
+    const w = wbPre.data && wbPre.data[0]
+    let wrongDelta = null
 
     // 错因推断：多知识点→概念混淆(concept)，单知识点→知识漏洞(knowledge)
     // （更细的审题/计算错因需题型+作答文本分析，此处给出可落地的基础分类）
@@ -548,7 +588,7 @@ exports.main = async (event) => {
         // 新错题：stability=1（次日复习）；难度初值按错因——知识性 6、其余 5
         // （学生自选错因后 P0-1 的四分类初值：审题/计算类更易稳住，见 setErrorType 后的后续答题）
         const initDiff = (errorType === 'knowledge' || errorType === 'concept') ? 6 : 5
-        const insW = await db.from('zx_wrongbook').insert({
+        const newW = {
           id: genId('w'), student_id: studentId, question_id: questionId,
           error_type: errorType, error_type_source: 'auto',
           knowledge_tags: JSON.stringify(tags || []),
@@ -556,20 +596,24 @@ exports.main = async (event) => {
           stability: 1, difficulty: initDiff,
           next_review_at: addDays(nowIso, 1), status: 'active',
           first_wrong_at: nowIso, last_wrong_at: nowIso
-        })
+        }
+        const insW = await db.from('zx_wrongbook').insert(newW)
         if (insW && insW.error) throw new Error('错题写入失败：' + (insW.error.message || ''))
+        wrongDelta = newW
       } else {
         // 复习/新题再错：stability 回落到 1/4（下限 0.5），难度 +1.5，次日再练；
         // 艾宾浩斯方案回阶梯起点：stability=1、难度不动、次日重来（review_stage 已在下方归 0）
         const sFail = isEbb ? 1 : Math.max(0.5, stageStability(w) * 0.25)
         const dFail = isEbb ? (Number(w.difficulty) || 5) : Math.min(10, (Number(w.difficulty) || 5) + 1.5)
-        const upW = await db.from('zx_wrongbook').update({
+        const failFields = {
           wrong_count: Number(w.wrong_count || 0) + 1, continuous_correct: 0,
           review_stage: 0, stability: sFail, difficulty: dFail,
           next_review_at: addDays(nowIso, 1),
           status: 'active', last_wrong_at: nowIso
-        }).eq('id', w.id)
+        }
+        const upW = await db.from('zx_wrongbook').update(failFields).eq('id', w.id)
         if (upW && upW.error) throw new Error('错题更新失败：' + (upW.error.message || ''))
+        wrongDelta = Object.assign({}, w, failFields)
       }
     } else if (w && w.status === 'active') {
       const stage = Number(w.review_stage || 0) + 1
@@ -595,40 +639,41 @@ exports.main = async (event) => {
         d1 = Math.max(1, d0 - 0.3)
         gap = Math.max(1, Math.round(s1 * planFactor))
       }
-      const upW2 = await db.from('zx_wrongbook').update({
+      const okFields = {
         review_stage: stage, continuous_correct: cc, status,
         stability: s1, difficulty: d1,
         next_review_at: addDays(nowIso, gap)
-      }).eq('id', w.id)
+      }
+      const upW2 = await db.from('zx_wrongbook').update(okFields).eq('id', w.id)
       if (upW2 && upW2.error) throw new Error('错题排期失败：' + (upW2.error.message || ''))
+      wrongDelta = Object.assign({}, w, okFields)
     }
 
     // 4) 推进每日任务进度
+    // 【C 提速】任务行复用开头校验时读回的 taskRowCache，不再重复 select（旧版第 8 步重复查同一行）
     let taskProgress = { doneCount: 0, totalCount: 0, finished: false }
     let makeupResult = null
-    if (taskId) {
-      const tr = await db.from('zx_daily_tasks').select('*').eq('id', taskId).limit(1)
-      const task = tr.data && tr.data[0]
-      if (task) {
-        const doneCount = Number(task.done_count || 0) + 1
-        const totalCount = Number(task.total_count || 0)
-        const finished = doneCount >= totalCount && task.status !== 'done'
-        await db.from('zx_daily_tasks').update({
-          done_count: doneCount,
-          status: finished ? 'done' : task.status,
-          finished_at: finished ? nowIso : task.finished_at || null,
-          started_at: task.started_at || nowIso
-        }).eq('id', taskId)
-        taskProgress = { doneCount, totalCount, finished, isMakeup: task.is_makeup === true, makeupDate: task.makeup_date || '' }
-      }
+    if (taskId && taskRowCache) {
+      const task = taskRowCache
+      const doneCount = Number(task.done_count || 0) + 1
+      const totalCount = Number(task.total_count || 0)
+      const finished = doneCount >= totalCount && task.status !== 'done'
+      await db.from('zx_daily_tasks').update({
+        done_count: doneCount,
+        status: finished ? 'done' : task.status,
+        finished_at: finished ? nowIso : task.finished_at || null,
+        started_at: task.started_at || nowIso
+      }).eq('id', taskId)
+      taskProgress = { doneCount, totalCount, finished, isMakeup: task.is_makeup === true, makeupDate: task.makeup_date || '' }
     }
 
     // 5) 养成数据上云（服务端权威）
+    // 【C 提速】养成行已在开头并行批次读回（gmPre），不再单独 select；更新后的关键值存 gmAfter 供第 7 节徽章复用
     let gamification = null
     let grantedNow = 0 // 本次答题实际发放的正向能量（前端按场次累加展示，与账本严格一致）
+    let gmAfter = null
     try {
-      const gmRes = await db.from('zx_gamification').select('*').eq('student_id', studentId).limit(1)
-      const gm = gmRes.data && gmRes.data[0]
+      const gm = gmPre.data && gmPre.data[0]
       if (gm) {
         const ledger = parseArr(gm.energy_ledger)
         let energy = Number(gm.energy || 0)
@@ -651,8 +696,12 @@ exports.main = async (event) => {
         if (taskProgress.finished) {
           // 完成打卡后答题记录变了：清掉试卷列表与学情聚合缓存，下次打开对应页面重算
           try { await db.from('zx_users').update({ sources_cache: null, study_cache: null }).eq('openid', studentId) } catch (e) {}
-          // 正确率曲线改预计算：此刻把本月/上月同期聚合算好存缓存，首页只读不算
-          try { await refreshAccCache(db, studentId) } catch (e) {}
+          // 【D 提速】正确率曲线预计算移出响应路径：触发后不等待，响应先回。
+          // 前端已有「本场成绩本地合并进曲线缓存」兜底，缓存短暂延迟可接受；失败只记日志。
+          if (context) { try { context.callbackWaitsForEmptyEventLoop = false } catch (e) {} }
+          refreshAccCache(db, studentId).catch(function (e) {
+            console.warn('[submitAnswer] 正确率预计算失败：', e && e.message)
+          })
           addEntry(20, '完成每日打卡 +20')
           grantedNow = earnedAdd
           if (taskProgress.isMakeup && taskProgress.makeupDate) {
@@ -661,10 +710,8 @@ exports.main = async (event) => {
             const mDate = taskProgress.makeupDate
             if (dates.indexOf(mDate) < 0) dates.push(mDate)
             try {
-              const uRes = await db.from('zx_users').select('settings').eq('openid', studentId).limit(1)
-              const uRow = uRes.data && uRes.data[0]
-              let us = uRow && uRow.settings
-              if (typeof us === 'string') { try { us = JSON.parse(us) } catch (e) { us = {} } }
+              // 【C 提速】设置复用开头批次读回的 settingsObj，不再重查
+              let us = settingsObj
               if (!us || typeof us !== 'object') us = {}
               const active = us.makeup && us.makeup.active
               if (active && active.date === mDate && active.status === 'pending') {
@@ -704,56 +751,77 @@ exports.main = async (event) => {
         }).eq('student_id', studentId)
         if (gmUp && gmUp.error) console.warn('[submitAnswer] 养成落库失败', gmUp.error.message || gmUp.error)
         gamification = { energy, level, streak, checkinDates: dates, badges: parseArr(gm.badges), energyLedger: ledgerTrim, totalEarned, levelHistory }
+        // 第 7 节徽章判定复用这批更新后数值（旧版在徽章段又重查了一遍养成行）
+        gmAfter = { energy: energy, streak: streak, checkinCount: dates.length, badgesOwned: parseArr(gm.badges) }
       }
     } catch (e) { console.warn('[submitAnswer] 养成数据更新失败：', e && e.message) }
 
-    // 6) 回读快照（提高上限，避免掌握度/错题较多时截断）
-    const [masteryRes, wrongRes] = await Promise.all([
-      db.from('zx_mastery').select('*').eq('student_id', studentId).limit(500),
-      db.from('zx_wrongbook').select('*').eq('student_id', studentId).limit(500)
-    ])
+    // 6) 【B 提速】中间题不再回读全量快照：回包只带本次变更行（masteryDeltas / wrongDelta），
+    //    前端增量合并。仅在任务完成时回一次全量快照，供前端整体对齐、兜底增量漂移。
+    let masteryFull = null
+    let wrongFull = null
+    if (taskProgress.finished) {
+      const [masteryRes, wrongRes] = await Promise.all([
+        db.from('zx_mastery').select('*').eq('student_id', studentId).limit(500),
+        db.from('zx_wrongbook').select('*').eq('student_id', studentId).limit(500)
+      ])
+      masteryFull = masteryRes.data || []
+      wrongFull = wrongRes.data || []
+    }
 
-    // 7) 成就徽章触发：基于权威快照判定应解锁徽章，合并去重后写回。
+    // 7) 成就徽章触发：基于权威数据判定应解锁徽章，合并去重后写回。
     //    幂等：每次答题都重算，已解锁的永久保留；新解锁的通过 newBadges 返回给前端弹窗。
+    //    【B/C 提速】徽章指标均为「>= 门槛」型：答错且未完成任务时没有任何指标增长，直接跳过判定；
+    //    判定时复用第 5 节的养成行与更新后数值，计数改三条定向小查询（只取 id 列），不再回读全量快照。
     let newBadges = []
-    try {
-      const gmRes2 = await db.from('zx_gamification').select('*').eq('student_id', studentId).limit(1)
-      const gm2 = gmRes2.data && gmRes2.data[0]
-      if (gm2) {
-        const owned = parseArr(gm2.badges)
-        const masteryAll = masteryRes.data || []
-        const wrongAll = wrongRes.data || []
-        const correctTotalRes = await db.from('zx_answer_record').select('id')
-          .eq('student_id', studentId).eq('is_correct', true).limit(1000)
-        const ctx = {
-          energy: Number(gm2.energy) || 0,
-          streak: Number(gm2.streak) || 0,
-          checkinCount: parseArr(gm2.checkin_dates).length,
-          correctTotal: (correctTotalRes.data || []).length,
-          conqueredCount: wrongAll.filter(function (w) { return w.status === 'conquered' }).length,
-          masteredCount: masteryAll.filter(function (m) { return Number(m.score) >= 85 }).length
+    if (correct || conqueredNow || taskProgress.finished) {
+      try {
+        const gmBadgeRow = gmPre.data && gmPre.data[0]
+        if (gmBadgeRow) {
+          const owned = gmAfter ? gmAfter.badgesOwned : parseArr(gmBadgeRow.badges)
+          const [correctTotalRes, conqueredRes, masteredRes] = await Promise.all([
+            db.from('zx_answer_record').select('id')
+              .eq('student_id', studentId).eq('is_correct', true).limit(1000),
+            db.from('zx_wrongbook').select('question_id')
+              .eq('student_id', studentId).eq('status', 'conquered').limit(1000),
+            db.from('zx_mastery').select('knowledge_id')
+              .eq('student_id', studentId).gte('score', 85).limit(1000)
+          ])
+          const ctx = {
+            energy: gmAfter ? gmAfter.energy : (Number(gmBadgeRow.energy) || 0),
+            streak: gmAfter ? gmAfter.streak : (Number(gmBadgeRow.streak) || 0),
+            checkinCount: gmAfter ? gmAfter.checkinCount : parseArr(gmBadgeRow.checkin_dates).length,
+            correctTotal: (correctTotalRes.data || []).length,
+            conqueredCount: (conqueredRes.data || []).length,
+            masteredCount: (masteredRes.data || []).length
+          }
+          const earned = badges.evaluate(ctx)
+          const merged = badges.merge(owned, earned)
+          newBadges = merged.filter(function (id) { return owned.indexOf(id) < 0 })
+          if (newBadges.length) {
+            await db.from('zx_gamification').update({
+              badges: JSON.stringify(merged), updated_at: nowIso
+            }).eq('student_id', studentId)
+          }
+          if (gamification) gamification.badges = merged
         }
-        const earned = badges.evaluate(ctx)
-        const merged = badges.merge(owned, earned)
-        newBadges = merged.filter(function (id) { return owned.indexOf(id) < 0 })
-        if (newBadges.length) {
-          await db.from('zx_gamification').update({
-            badges: JSON.stringify(merged), updated_at: nowIso
-          }).eq('student_id', studentId)
-        }
-        if (gamification) gamification.badges = merged
-      }
-    } catch (e) { console.warn('[submitAnswer] 徽章判定失败：', e && e.message) }
+      } catch (e) { console.warn('[submitAnswer] 徽章判定失败：', e && e.message) }
+    }
 
-    return respond(event, {
+    const resultPayload = {
       code: 0, correct, granted: grantedNow, conqueredNow, gradedBy: grading.gradedBy,
       score: (typeof grading.score === 'number' ? grading.score : undefined),
       maxScore: grading.maxScore || undefined,
       aiComment: grading.aiComment || undefined,
       deltas,
-      mastery: masteryRes.data || [], wrongbook: wrongRes.data || [],
+      masteryDeltas, wrongDelta,
       taskProgress, gamification, newBadges, makeupResult
-    })
+    }
+    if (masteryFull) {
+      resultPayload.mastery = masteryFull
+      resultPayload.wrongbook = wrongFull
+    }
+    return respond(event, resultPayload)
   } catch (e) {
     return respond(event, { code: -1, message: e && e.message })
   }
