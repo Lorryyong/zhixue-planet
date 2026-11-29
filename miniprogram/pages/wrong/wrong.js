@@ -39,7 +39,11 @@ Page({
     distBars: [], distMore: 0, distExpanded: false,
     // 详情弹窗（解析默认折叠：先答后看，P0-2）
     detailOpen: false, detail: null, showAnalysis: false,
-    errTypeOptions: ET_OPTIONS
+    errTypeOptions: ET_OPTIONS,
+    // 【P3】拍照录错题：识别草稿在 question-editor 里校对，确认后双写入库
+    photoOpen: false, photoQuestion: null, photoSaving: false,
+    // 【P1】练同类题组卷中（防重复点）
+    similarBusy: false
   },
   onShow() { kdict.ALL_SUBJECTS.forEach(function (x) { kdict.load(x) }); this.refresh() },
 
@@ -246,35 +250,141 @@ Page({
   },
   noop() {},
 
-  // 导出错题册：生成排版文本复制到剪贴板
+  // 【P1 练同类题】以详情这道错题的主知识点为锚，云端从自有题池抽同类题组一轮练习；
+  // 不足 2 道时如实提示不组卷。成功后跳复习页的 similar 模式逐题作答（隔离落账）。
+  async practiceSimilar() {
+    const d = this.data.detail
+    if (!d || this.data.similarBusy) return
+    this.setData({ similarBusy: true })
+    wx.showLoading({ title: '正在找同类题…' })
+    try {
+      const r = await cloudStore.composeSimilar(d.qid)
+      wx.hideLoading()
+      this.setData({ similarBusy: false })
+      if (r.insufficient) {
+        wx.showModal({
+          title: '同类题不足',
+          content: '这道题的知识点（' + ((d.tagNames && d.tagNames[0]) || '未标注') + '）在你的题库里只有 ' + r.available + ' 道可练，凑不满一轮练习。导入更多这个知识点的题目后再来试。',
+          showCancel: false
+        })
+        return
+      }
+      this.setData({ detailOpen: false, detail: null })
+      wx.navigateTo({ url: '/pages/review/review?mode=similar' })
+    } catch (e) {
+      wx.hideLoading()
+      this.setData({ similarBusy: false })
+      wx.showToast({ title: (e && e.message) || '组卷失败，请稍后重试', icon: 'none' })
+    }
+  },
+
+  // 【P3 拍照录错题】拍一张练习册/教辅上的错题 → AI 识别一道 → 校对确认 → 直接进错题本
+  photoWrong() {
+    wx.chooseMedia({
+      count: 1, mediaType: ['image'], sourceType: ['camera', 'album'], sizeType: ['compressed'],
+      success: async (res) => {
+        const f = res.tempFiles && res.tempFiles[0]
+        if (!f) return
+        wx.showLoading({ title: '正在识别题目…' })
+        try {
+          const draft = await cloudStore.recognizeSingleWrong(f.tempFilePath, this.data.subject || '')
+          wx.hideLoading()
+          if (!draft.subject) draft.subject = this.data.subject || '数学'
+          this.setData({ photoOpen: true, photoQuestion: draft })
+        } catch (e) {
+          wx.hideLoading()
+          wx.showModal({
+            title: '识别失败',
+            content: (e && e.message) || '没有识别出题目，请对准一道题、拍清楚一点再试。',
+            showCancel: false
+          })
+        }
+      },
+      fail: () => {}
+    })
+  },
+  closePhotoEditor() { this.setData({ photoOpen: false, photoQuestion: null, photoSaving: false }) },
+  async onPhotoEditorSave(ev) {
+    const base = this.data.photoQuestion || {}
+    const patch = (ev && ev.detail && ev.detail.patch) || {}
+    const full = Object.assign({}, base, patch)
+    this.setData({ photoSaving: true })
+    try {
+      const r = await cloudStore.addWrongQuestion(full)
+      this.setData({ photoOpen: false, photoQuestion: null, photoSaving: false })
+      this.refresh()
+      wx.showToast({ title: r && r.duplicated ? '这道题已在错题本里啦' : '已加入错题本，明天来复习', icon: 'none', duration: 2200 })
+    } catch (e) {
+      this.setData({ photoSaving: false })
+      wx.showToast({ title: (e && e.message) || '入库失败，请重试', icon: 'none' })
+    }
+  },
+
+  // 导出错题册：【P2】先选模式——含答案版（现状）/ 空白复习卷（答案解析挪到末尾）；
+  // 导出范围跟随当前筛选（学科 + 错因 + 状态），不再是全量错题。
   printTip() {
     const s = store.getState()
-    const list = s.wrongbook.map(w => {
-      const q = s.questions.find(x => x.id === w.questionId)
-      if (!q) return null
-      return { q, w }
+    const ids = (this.data.list || []).map(x => x.qid)
+    const pairs = ids.map(qid => {
+      const w = s.wrongbook.find(x => x.questionId === qid)
+      const q = s.questions.find(x => x.id === qid)
+      return (w && q) ? { q, w } : null
     }).filter(Boolean)
-    if (!list.length) { wx.showToast({ title: '暂无错题可导出', icon: 'none' }); return }
-    const etMap = ET_MAP
-    const lines = ['【智学星球 · 错题册】' + store.dateStr(new Date()), '共 ' + list.length + ' 题，按遗忘曲线反复刷', '']
-    list.forEach(({ q, w }, i) => {
-      const type = qt.normalizeType(q.q_type)
-      const m = qt.meta(type)
-      lines.push((i + 1) + '. [' + (etMap[w.errorType] || '其他') + '·' + m.label + '] ' + q.stem)
-      ;(q.options || []).forEach((o, j) => lines.push('   ' + String.fromCharCode(65 + j) + '. ' + o))
-      lines.push('   答案：' + qt.formatAnswer(q) + '　错 ' + w.wrongCount + ' 次')
-      const pts = q.scoring_points || []
-      if (pts.length) lines.push('   要点：' + pts.map(p => p.point + '(' + (p.score || 0) + '分)').join('；'))
-      if (q.analysis) lines.push('   解析：' + q.analysis)
-      lines.push('')
+    if (!pairs.length) { wx.showToast({ title: '当前筛选下暂无错题可导出', icon: 'none' }); return }
+    wx.showActionSheet({
+      itemList: ['空白复习卷（题目在前 · 答案在末尾）', '含答案版（每题带答案解析）'],
+      success: (res) => {
+        this._exportWrong(pairs, res.tapIndex === 0 ? 'blank' : 'withAnswers')
+      }
     })
+  },
+  _exportWrong(pairs, mode) {
+    const etMap = ET_MAP
+    const scopeText = (this.data.subject || '全部学科') +
+      (this.data.filterError ? ' · ' + (etMap[this.data.filterError] || '') : '') +
+      (this.data.filterStatus === 'due' ? ' · 待重刷' : this.data.filterStatus === 'active' ? ' · 未攻克' : this.data.filterStatus === 'conquered' ? ' · 已攻克' : '')
+    const lines = []
+    if (mode === 'blank') {
+      // 空白复习卷：题目区只给题（主观题留作答空行），答案/要点/解析统一放末尾参考区
+      lines.push('【智学星球 · 空白复习卷】' + store.dateStr(new Date()))
+      lines.push(scopeText + ' · 共 ' + pairs.length + ' 题 · 先独立做完，再翻到末尾对答案', '')
+      pairs.forEach(({ q }, i) => {
+        const m = qt.meta(qt.normalizeType(q.q_type))
+        lines.push((i + 1) + '. [' + m.label + '] ' + q.stem)
+        ;(q.options || []).forEach((o, j) => lines.push('   ' + String.fromCharCode(65 + j) + '. ' + o))
+        if (m.family === 'subjective') lines.push('   作答：＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿')
+        lines.push('')
+      })
+      lines.push('———————— 以下为参考答案（做完再看） ————————', '')
+      pairs.forEach(({ q, w }, i) => {
+        lines.push((i + 1) + '. 答案：' + qt.formatAnswer(q) + '　（错 ' + w.wrongCount + ' 次 · ' + (etMap[w.errorType] || '其他') + '）')
+        const pts = q.scoring_points || []
+        if (pts.length) lines.push('   要点：' + pts.map(p => p.point + '(' + (p.score || 0) + '分)').join('；'))
+        if (q.analysis) lines.push('   解析：' + q.analysis)
+        lines.push('')
+      })
+    } else {
+      lines.push('【智学星球 · 错题册】' + store.dateStr(new Date()))
+      lines.push(scopeText + ' · 共 ' + pairs.length + ' 题，按遗忘曲线反复刷', '')
+      pairs.forEach(({ q, w }, i) => {
+        const type = qt.normalizeType(q.q_type)
+        const m = qt.meta(type)
+        lines.push((i + 1) + '. [' + (etMap[w.errorType] || '其他') + '·' + m.label + '] ' + q.stem)
+        ;(q.options || []).forEach((o, j) => lines.push('   ' + String.fromCharCode(65 + j) + '. ' + o))
+        lines.push('   答案：' + qt.formatAnswer(q) + '　错 ' + w.wrongCount + ' 次')
+        const pts = q.scoring_points || []
+        if (pts.length) lines.push('   要点：' + pts.map(p => p.point + '(' + (p.score || 0) + '分)').join('；'))
+        if (q.analysis) lines.push('   解析：' + q.analysis)
+        lines.push('')
+      })
+    }
     const text = lines.join('\n')
     wx.setClipboardData({
       data: text,
       success: () => {
         wx.showModal({
-          title: '错题册已生成',
-          content: '共 ' + list.length + ' 题已复制到剪贴板，可粘贴到备忘录或微信保存/打印。',
+          title: mode === 'blank' ? '空白复习卷已生成' : '错题册已生成',
+          content: '共 ' + pairs.length + ' 题已复制到剪贴板，可粘贴到备忘录或微信保存/打印。',
           showCancel: false
         })
       }

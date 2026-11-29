@@ -11,15 +11,6 @@ page{background:#eef1f8}
 .goal-v{font-size:31rpx;font-weight:800;color:var(--ink);margin-top:4rpx}
 .goal-streak{font-size:23rpx;font-weight:700;color:#c78310;background:#fff3de;border-radius:999rpx;padding:8rpx 20rpx;flex-shrink:0}
 
-/* 宇宙探索入口（已降为紧凑行：主角是打卡，等级只做状态展示） */
-.ucard{display:flex;align-items:center;gap:18rpx;background:#fff;border-radius:36rpx;box-shadow:0 12rpx 36rpx rgba(40,45,90,.055);padding:22rpx 26rpx;margin-top:22rpx}
-.uimg{width:84rpx;height:84rpx;border-radius:50%;flex-shrink:0}
-.umain{flex:1;min-width:0}
-.ut1{font-size:28rpx;font-weight:800;color:var(--ink)}
-.utitle{font-size:21rpx;font-weight:500;color:var(--muted);margin-left:12rpx}
-.ut2{font-size:22rpx;color:var(--muted);margin-top:5rpx}
-.uarr{font-size:34rpx;color:#c3c9d8;flex-shrink:0}
-
 /* 区块标题行 */
 .sec-row{display:flex;align-items:baseline;justify-content:space-between;margin:2rpx 0 20rpx}
 .sec-t2{font-size:34rpx;font-weight:800;color:var(--ink)}

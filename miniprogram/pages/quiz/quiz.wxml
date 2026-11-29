@@ -66,6 +66,7 @@
       <view class="fb-a">{{analysis}}</view>
       <view wx:if="{{!correct}}" class="fb-err">
         <view class="fb-err-t">这次为什么错？点选后会按错因对症安排复习（不选也可以）</view>
+        <view wx:if="{{aiErrPending}}" class="fb-err-ai">🤖 AI 猜测已帮你预选：点一下选中的那项确认，或改选其他</view>
         <view class="fb-err-chips">
           <view wx:for="{{errTypeOptions}}" wx:key="v" class="etchip {{errType === item.v ? 'on' : ''}}" data-v="{{item.v}}" bindtap="pickErrorType">{{item.label}}</view>
         </view>

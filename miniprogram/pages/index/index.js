@@ -3,7 +3,6 @@ const cloudStore = require('../../utils/cloudStore.js')
 const cloud = require('../../utils/cloud.js')
 const auth = require('../../utils/auth.js')
 const settings = require('../../utils/settings.js')
-const spaceLevels = require('../../utils/spaceLevels.js')
 
 // 科目视觉（与试卷页 SUBJECT_VISUALS 同一套图标与底色，全站一致）
 // grad/hole：每科固定的专属渐变与环心色——所有卡片恒为渐变主卡样式、颜色只随科目不变随选中态变，
@@ -109,7 +108,6 @@ Page({
     doneCount: 0,
     // 打卡正确率曲线（本月按天 vs 上月同期，横向滚动）：数据来自 composeTask accuracyCurve，本地缓存秒显
     accCurve: null, accHasData: false, accPrevHas: false, accCanvasW: 300, accChartW: 300, accScrollLeft: 0, accCurAvg: null, accPrevAvg: null,
-    uLevel: 1, uName: '', uImg: '', uTitle: '', uEnergy: 0, uPct: 0, uToNext: 0, uNextName: '', uIsMax: false,
     ringDeg: 0
   },
   onShow() {
@@ -285,9 +283,6 @@ Page({
         else wx.removeTabBarBadge({ index: 2 })
       } catch (e) {}
       const rank = buildRank(g)
-      // 宇宙探索卡：等级按累计获得（与排行榜同口径），节点图 n1–n12 均有图
-      const lv = spaceLevels.levelOf(rank.myTotalEarned || g.totalEarned || 0)
-      const lvCfg = spaceLevels.LEVELS[lv.level - 1] || {}
       // 【防闪烁】subjects/curIndex 只在内容真的变了时才进 patch：
       // swiper 收到新 items 数组或 current 变化会重排，onShow 期间 refresh 会跑多次，
       // 无守卫的重复 setData 正是上一版卡片闪烁、停在半页的根源。
@@ -298,9 +293,7 @@ Page({
         totalAnswered,
         rankRows: rank.rows, myRank: rank.myRank, myTotalEarned: rank.myTotalEarned,
         doneCount: subjects.filter(x => x.done).length, dueCount,
-        ringDeg: subjects.length ? Math.round(subjects.filter(x => x.done).length / subjects.length * 360) : 0,
-        uLevel: lv.level, uName: lv.name, uImg: lvCfg.node || '', uTitle: lv.title,
-        uEnergy: g.energy || 0, uPct: lv.pct, uToNext: lv.toNext, uNextName: lv.nextName, uIsMax: lv.isMax
+        ringDeg: subjects.length ? Math.round(subjects.filter(x => x.done).length / subjects.length * 360) : 0
       }
       if (sig !== this._subjSig) { base.subjects = subjects; this._subjSig = sig }
       if (curIndex !== this.data.curIndex) base.curIndex = curIndex
@@ -582,7 +575,6 @@ Page({
   goStudyCard() { wx.navigateTo({ url: '/pages/studycard/studycard' }) },
   goWrong() { wx.switchTab({ url: '/pages/wrong/wrong' }) },
   goMe() { wx.switchTab({ url: '/pages/me/me' }) },
-  goPlanet() { wx.switchTab({ url: '/pages/planet/planet' }) },
   // 排行榜：首页只留一行入口，完整榜单在弹层里看（数据仍是 login 快照的 leaderboard）
   openRank() { this.setData({ showRank: true }) },
   closeRank() { this.setData({ showRank: false }) },

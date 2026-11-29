@@ -383,6 +383,88 @@ exports.main = async (event) => {
     }
   }
 
+  // ===== 【P1 练同类题】action=composeSimilar {questionId}：锚定一道错题，按它的知识点
+  // 字典代码从学生自有题池抽同类题组一轮轻量练习（3–5 道）。规则：
+  //   - 以主考点代码（knowledge_tags[0]）为准；主考点可抽不足时才用副考点（tags[1]）补；
+  //   - 排除原题本身与同题干副本（沿用 stemKey 口径），候选内部同题干只留一道；
+  //   - 优先没做过的题（按作答记录分层），不引入题池外任何题目；
+  //   - 可抽不足 2 道 → insufficient 如实返回，绝不凑数。
+  // 返回题目走 normalizeQuestion，与组卷下发同一形状；落账由 submitAnswer 的 similar 模式处理。
+  if (p.action === 'composeSimilar') {
+    try {
+      const srcId = String(p.questionId || '')
+      if (!srcId) return respond(event, { code: -1, message: '缺少 questionId' })
+      const srcRes = await db.from('zx_questions').select('*').eq('id', srcId).limit(1)
+      const src = srcRes.data && srcRes.data[0]
+      if (!src) return respond(event, { code: -404, message: '题目不存在' })
+      if (src.student_id && src.student_id !== studentId && src.student_id !== 'demo_student') {
+        return respond(event, { code: -403, message: '题目不属于当前用户' })
+      }
+      const srcTags = parseArr(src.knowledge_tags)
+      const primary = srcTags[0] || ''
+      if (!primary) {
+        return respond(event, { code: 0, insufficient: true, available: 0, tag: '', questions: [],
+          message: '这道题还没有标注知识点，暂时没法找同类题' })
+      }
+      const stemKey = function (stem) { return String(stem || '').replace(/\s+/g, ' ').trim() }
+      const srcStem = stemKey(src.stem)
+      // 题池：本人已确认题（轻字段），与主组卷同一题池口径（enabled !== false 视为启用）
+      const poolRes = await db.from('zx_questions')
+        .select('id,subject,stem,knowledge_tags,enabled')
+        .eq('student_id', studentId).eq('confirmed', true).limit(1000)
+      const pool = (poolRes.data || []).filter(function (q) {
+        return q.enabled !== false && (q.subject || '') === (src.subject || '')
+      })
+      // 作答记录：分「未做过 / 做过」两层，未做过的优先
+      const answeredAt = {}
+      try {
+        const aRes = await db.from('zx_answer_record').select('question_id,answered_at')
+          .eq('student_id', studentId).limit(10000)
+        ;(aRes.data || []).forEach(function (a) {
+          const ts = new Date(a.answered_at).getTime() || 0
+          if (!answeredAt[a.question_id] || ts > answeredAt[a.question_id]) answeredAt[a.question_id] = ts
+        })
+      } catch (e) { /* 读不到作答记录时全部按未做过处理 */ }
+      const collect = function (code, excludeStems) {
+        const out = []
+        pool.forEach(function (q) {
+          if (q.id === srcId) return
+          if (parseArr(q.knowledge_tags).indexOf(code) < 0) return
+          const sk = stemKey(q.stem)
+          if (!sk || sk === srcStem || excludeStems.has(sk)) return
+          excludeStems.add(sk)
+          out.push(q)
+        })
+        // 未做过的在前（保持题池原序），做过的在后
+        return out.filter(function (q) { return !answeredAt[q.id] })
+          .concat(out.filter(function (q) { return !!answeredAt[q.id] }))
+      }
+      const usedStems = new Set()
+      let picked = collect(primary, usedStems)
+      let usedTag = primary
+      if (picked.length < 2 && srcTags[1]) {
+        const extra = collect(srcTags[1], usedStems)
+        if (extra.length) { picked = picked.concat(extra); usedTag = primary + '+' + srcTags[1] }
+      }
+      if (picked.length < 2) {
+        return respond(event, { code: 0, insufficient: true, available: picked.length, tag: primary, questions: [],
+          message: '这个知识点在你的题库里暂时没有更多同类题' })
+      }
+      const top = picked.slice(0, 5)
+      const fullRes = await db.from('zx_questions').select('*').eq('student_id', studentId)
+        .in('id', top.map(function (q) { return q.id }))
+      const fullMap = {}
+      ;((fullRes && fullRes.data) || []).forEach(function (q) { fullMap[q.id] = q })
+      const questions = top.map(function (q) { return fullMap[q.id] || q }).map(normalizeQuestion)
+      return respond(event, {
+        code: 0, insufficient: false, tag: usedTag, primaryTag: primary,
+        subject: src.subject || '', count: questions.length, questions
+      })
+    } catch (e) {
+      return respond(event, { code: -1, message: e && e.message })
+    }
+  }
+
   try {
     // ===== 读取用户打卡设置（每日题数 / 错题比例），失败则用默认值，保证组卷不受影响 =====
     let DAILY_GOAL = 10        // 默认每天 10 题

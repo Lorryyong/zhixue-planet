@@ -73,6 +73,29 @@ function addDays(base, days) {
   const d = new Date(base); d.setDate(d.getDate() + days); return d.toISOString()
 }
 
+/** 日期串（YYYY-MM-DD）±n 天：纯日历运算（UTC 零点），跨月/跨年/闰年都正确 */
+function shiftDateStr(dateStr, n) {
+  const parts = String(dateStr).split('-')
+  const t = Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])) + n * 86400000
+  return new Date(t).toISOString().slice(0, 10)
+}
+/** 按打卡日期集合重算「当前连续天数」：锚点 = 今天（在集合内），否则昨天（在集合内），
+ * 从锚点往前逐日数连续段。锚点不存在（已断签且今天还没打卡）返回 fallback 保留原值，
+ * 等下次打卡时锚点变为今天再重算。用集合重算取代旧的「last_checkin_date 比昨天 +1」
+ * 增量法：任一字段被写坏后，下一次完成打卡即可自愈；补签填补缺口后连续段也会自动变长。 */
+function computeStreak(dates, todayStr, fallback) {
+  const set = {}
+  ;(dates || []).forEach(function (d) { if (/^\d{4}-\d{2}-\d{2}$/.test(d)) set[d] = true })
+  let anchor = null
+  if (set[todayStr]) anchor = todayStr
+  else if (set[shiftDateStr(todayStr, -1)]) anchor = shiftDateStr(todayStr, -1)
+  if (!anchor) return fallback
+  let n = 0
+  let cur = anchor
+  while (set[cur]) { n++; cur = shiftDateStr(cur, -1) }
+  return n
+}
+
 // 2.0 探索等级（按累计星能量 total_earned；门槛与前端 utils/spaceLevels.js 保持一致）
 const SPACE_LEVELS = [[1, '月球基地', 0], [2, '火星前哨', 200], [3, '木星空间站', 500], [4, '土星环站', 1000], [5, '比邻星站', 1800], [6, '天狼星站', 3000], [7, '昴星团空间站', 4800], [8, '猎户座星云', 7200], [9, '鹰状星云', 10500], [10, '银河探索站', 15000], [11, '仙女座星系', 21000], [12, '拉尼亚凯亚', 30000]]
 function spaceLevelOf(total) {
@@ -87,7 +110,7 @@ async function aiGradeQuestion(q, answer) {
     const tcb = require('@cloudbase/node-sdk')
     const app = tcb.init({ env: tcb.SYMBOL_CURRENT_ENV, timeout: 120000 })
     const model = app.ai().createModel('cloudbase')
-    const modelName = process.env.AI_GRADE_MODEL || process.env.AI_MODEL || 'glm-5.3-flash'
+    const modelName = process.env.AI_GRADE_MODEL || process.env.AI_MODEL || 'hy4-flash'
     const typeLabel = qt.meta(q.q_type).label
     const maxScore = Number(q.score) || 10
     const points = qt.asValue(q.scoring_points) || []
@@ -101,7 +124,9 @@ async function aiGradeQuestion(q, answer) {
       '参考答案：' + String(qt.asValue(q.answer) || ''),
       '评分要点：\n' + pointsText,
       '满分：' + maxScore,
-      '学生作答：' + String(answer == null ? '' : answer)
+      '学生作答：' + String(answer == null ? '' : answer),
+      // 【P4 AI 错因建议】判分顺带输出四分类错因建议（仅未达标时有意义，上层只在答错时下发前端）
+      '另外：若学生未达到及格线，请判断这次作答最可能的错误原因，在输出 JSON 里加字段 "errorTypeSuggestion"，取值只能是四选一：knowledge（知识点没掌握/概念不清）、method（方法或思路不对）、reading（审题看错/漏看条件）、calc（计算或书写失误）；若已达标则该字段给 null。'
     ].join('\n')
     // 【E 提速】AI 判分加业务超时：18 秒未返回即抛错，由外层 catch 降级自评，
     // 避免 AI 偶发卡死时学生干等到 SDK 的 120 秒上限。
@@ -129,9 +154,14 @@ async function aiGradeQuestion(q, answer) {
     if (!Number.isFinite(maxScoreOut) || maxScoreOut <= 0) maxScoreOut = maxScore
     score = Math.min(score, maxScoreOut)
     const correct = (typeof obj.correct === 'boolean') ? obj.correct : (score / maxScoreOut >= 0.6)
+    // 【P4】错因建议：只接受四分类内的值，其余一律丢弃（前端预选展示，学生确认才落库）
+    const ERROR_TYPES = ['knowledge', 'method', 'reading', 'calc']
+    const suggestion = ERROR_TYPES.indexOf(String(obj.errorTypeSuggestion || '')) >= 0
+      ? String(obj.errorTypeSuggestion) : null
     return {
       score, maxScore: maxScoreOut, correct: !!correct,
-      comment: String(obj.comment || '').slice(0, 60), gradedBy: 'ai'
+      comment: String(obj.comment || '').slice(0, 60), gradedBy: 'ai',
+      errorSuggestion: suggestion
     }
   } catch (e) {
     console.warn('[submitAnswer] AI 判分失败，降级自评：', e && e.message)
@@ -205,21 +235,24 @@ exports.main = async (event, context) => {
 
   // 【P0-1 错因自选】action=setErrorType：学生把某道错题的错因改为自选四分类
   // （knowledge 知识性 / method 方法性 / reading 审题性 / calc 计算性），覆盖系统推断值。
+  // 【P4 扩展】source 由前端明示：'self'=学生改选/点选；'ai'=学生确认了 AI 预填的建议
+  // （未改动直接确认）。云端校验取值，非法或缺省一律记 'self'，不许冒充来源。
   if (p.action === 'setErrorType') {
     const ERROR_TYPES = ['knowledge', 'method', 'reading', 'calc']
     if (!questionId || ERROR_TYPES.indexOf(String(p.errorType || '')) < 0) {
       return respond(event, { code: -1, message: '参数不合法' })
     }
+    const src = (p.source === 'ai' || p.source === 'self') ? p.source : 'self'
     try {
       const wb = await db.from('zx_wrongbook').select('id')
         .eq('student_id', studentId).eq('question_id', questionId).limit(1)
       const w = wb.data && wb.data[0]
       if (!w) return respond(event, { code: -3, message: '该题不在错题本中' })
       const up = await db.from('zx_wrongbook').update({
-        error_type: String(p.errorType), error_type_source: 'self'
+        error_type: String(p.errorType), error_type_source: src
       }).eq('id', w.id)
       if (up && up.error) throw new Error(up.error.message || '更新错因失败')
-      return respond(event, { code: 0, errorType: String(p.errorType), source: 'self' })
+      return respond(event, { code: 0, errorType: String(p.errorType), source: src })
     } catch (e) {
       return respond(event, { code: -1, message: e && e.message })
     }
@@ -359,6 +392,67 @@ exports.main = async (event, context) => {
     }
   }
 
+  // 【快速复习·选科】action=reviewSubjects：列出有「已到期未攻克错题」的科目及各自题数，
+  // 供复习页先选科目。到期口径与错题本一致：status=active 且 next_review_at <= 现在。
+  if (p.action === 'reviewSubjects') {
+    try {
+      const wb = await db.from('zx_wrongbook').select('question_id,next_review_at')
+        .eq('student_id', studentId).eq('status', 'active').limit(1000)
+      const due = (wb.data || []).filter(function (w) {
+        return w.next_review_at && new Date(w.next_review_at).getTime() <= Date.now()
+      })
+      if (!due.length) return respond(event, { code: 0, subjects: [], total: 0 })
+      const subjOf = {}
+      const ids = due.map(function (w) { return w.question_id })
+      for (let i = 0; i < ids.length; i += 200) {
+        const qr = await db.from('zx_questions').select('id,subject').in('id', ids.slice(i, i + 200))
+        ;(qr.data || []).forEach(function (q) { subjOf[q.id] = q.subject || '其他' })
+      }
+      const counts = {}
+      due.forEach(function (w) {
+        const sj = subjOf[w.question_id]
+        if (sj) counts[sj] = (counts[sj] || 0) + 1
+      })
+      const subjects = Object.keys(counts)
+        .map(function (sj) { return { subject: sj, count: counts[sj] } })
+        .sort(function (a, b) { return b.count - a.count })
+      return respond(event, { code: 0, subjects, total: due.length })
+    } catch (e) {
+      return respond(event, { code: -1, message: e && e.message })
+    }
+  }
+
+  // 【快速复习·队列】action=reviewQueue {subject}：该科到期错题的完整题目，
+  // 按到期时间升序（最该先复习的在前），上限 50 道。题目行原样返回，前端走
+  // cloudStore.normCloudQuestion 归一化（与组卷下发同一形状）。
+  if (p.action === 'reviewQueue') {
+    const wantSubject = String(p.subject || '')
+    if (!wantSubject) return respond(event, { code: -2, message: '缺少 subject' })
+    try {
+      const wb = await db.from('zx_wrongbook').select('question_id,next_review_at')
+        .eq('student_id', studentId).eq('status', 'active')
+        .order('next_review_at', { ascending: true }).limit(200)
+      const due = (wb.data || []).filter(function (w) {
+        return w.next_review_at && new Date(w.next_review_at).getTime() <= Date.now()
+      })
+      if (!due.length) return respond(event, { code: 0, subject: wantSubject, questions: [] })
+      const qmap = {}
+      const ids = due.map(function (w) { return w.question_id })
+      for (let i = 0; i < ids.length; i += 200) {
+        const qr = await db.from('zx_questions').select('*').in('id', ids.slice(i, i + 200))
+        ;(qr.data || []).forEach(function (q) { qmap[q.id] = q })
+      }
+      const questions = []
+      due.forEach(function (w) {
+        const q = qmap[w.question_id]
+        if (q && (q.subject || '其他') === wantSubject) questions.push(q)
+      })
+      return respond(event, { code: 0, subject: wantSubject, questions: questions.slice(0, 50) })
+    } catch (e) {
+      return respond(event, { code: -1, message: e && e.message })
+    }
+  }
+
   if (!questionId) return respond(event, { code: -1, message: '缺少 questionId' })
 
   try {
@@ -404,12 +498,37 @@ exports.main = async (event, context) => {
       if (st && typeof st === 'object') settingsObj = st
     } catch (e) { /* 设置读取失败用默认方案 */ }
 
+    // 【快速复习】review 模式（p.review=true）：没有每日任务，走与打卡完全相同的主管线
+    // （判分/掌握度/错题排期/能量/徽章），只是不推进任务进度、不影响连续天数。
+    // 题目必须在错题本中且仍为 active（队列由 reviewQueue 按此口径生成）。
+    const reviewMode = p.review === true
+    // 【P1 练同类题】similar 模式（p.similar=true）：与 review 同样走主管线、同样的隔离口径，
+    // 区别只有两点：题目不必在错题本中（是同知识点的普通题，答错照常建行、答对若在错题本照常推进）；
+    // 幂等与占位记录按 task_id='similar' 单独隔离，与复习/打卡互不串账。
+    const similarMode = p.similar === true
+    if (reviewMode) {
+      const wr = wbPre.data && wbPre.data[0]
+      if (!wr) return respond(event, { code: -3, message: '该题不在错题本中' })
+      if (wr.status !== 'active') {
+        return respond(event, {
+          code: 0, alreadyConquered: true, correct: true, granted: 0, conqueredNow: false,
+          deltas: [], masteryDeltas: [], wrongDelta: null,
+          taskProgress: { doneCount: 0, totalCount: 0, finished: false },
+          gamification: null, newBadges: []
+        })
+      }
+    }
+
     // 【防刷 v1.9.4】幂等：同一题在同一任务（无 taskId 时按当天）内只允许计分一次。
     // needs_self_grade=true 的占位记录是「AI 判分失败待自评」，不算已答，允许自评后正式提交。
     // （查重记录已在开头并行批次中读回，这里直接判定。）
+    // review 模式单独口径：只认 task_id='review' 的当天记录，打卡记录不算复习的重复提交。
+    // similar 模式同理：只认 task_id='similar' 的当天记录。
     const todayKey = beijingDate()
     const already = (prior.data || []).find(function (r) {
       if (r.needs_self_grade === true) return false
+      if (similarMode) return r.task_id === 'similar' && beijingDate(r.answered_at) === todayKey
+      if (reviewMode) return r.task_id === 'review' && beijingDate(r.answered_at) === todayKey
       if (taskId) return r.task_id === taskId
       return String(r.answered_at || '').slice(0, 10) === todayKey
     })
@@ -446,15 +565,25 @@ exports.main = async (event, context) => {
     let grading
     // 自评最终态：定位此前 AI 判分失败写入的占位记录（needs_self_grade=true，当天本题），
     // 直接更新它而非新插一条，避免同一主观题产生两条作答记录。
+    // review 模式只认自己写下的占位（task_id='review'），不碰打卡任务的占位记录；
+    // similar 模式同理只认 task_id='similar' 的占位。
+    const recTaskId = similarMode ? 'similar' : (reviewMode ? 'review' : (taskId || null))
     let selfPendingId = null
     if (qt.isSubjective(type) && selfRatio !== null) {
-      const pendingRows = await db.from('zx_answer_record').select('id')
+      const pendingRows = await db.from('zx_answer_record').select('id,task_id,answered_at')
         .eq('student_id', studentId).eq('question_id', questionId)
         .eq('needs_self_grade', true).limit(10)
       const todayKey = beijingDate()
-      const hit = (pendingRows.data || []).find(function (r) {
-        return String(r.answered_at || '').slice(0, 10) === todayKey
-      }) || (pendingRows.data || [])[0]
+      let hit = null
+      if (reviewMode || similarMode) {
+        hit = (pendingRows.data || []).find(function (r) {
+          return r.task_id === recTaskId && beijingDate(r.answered_at) === todayKey
+        }) || (pendingRows.data || []).find(function (r) { return r.task_id === recTaskId })
+      } else {
+        hit = (pendingRows.data || []).find(function (r) {
+          return String(r.answered_at || '').slice(0, 10) === todayKey
+        }) || (pendingRows.data || [])[0]
+      }
       if (hit) selfPendingId = hit.id
     }
 
@@ -479,7 +608,7 @@ exports.main = async (event, context) => {
           // AI 不可用：落一条待自评记录并提示前端自评，暂不更新掌握度/错题/能量
           await db.from('zx_answer_record').insert({
             id: genId('a'), student_id: studentId, question_id: questionId,
-            task_id: taskId || null, answer: JSON.stringify(answer == null ? null : answer),
+            task_id: recTaskId, answer: JSON.stringify(answer == null ? null : answer),
             is_correct: false, self_graded: false, needs_self_grade: true,
             attempts: 1, answered_at: nowIso
           })
@@ -497,7 +626,7 @@ exports.main = async (event, context) => {
 
     // 1) 写作答记录（客观题 / AI 判分 / 自评最终态）
     const rec = {
-      task_id: taskId || null, answer: answer == null ? null : JSON.stringify(answer),
+      task_id: recTaskId, answer: answer == null ? null : JSON.stringify(answer),
       is_correct: !!correct, self_graded: !!grading.selfGraded,
       graded_by: grading.gradedBy,
       ai_score: (typeof grading.score === 'number' ? grading.score : null),
@@ -693,6 +822,7 @@ exports.main = async (event, context) => {
         let level = Number(gm.level || 1)
         let streak = Number(gm.streak || 0)
         let dates = parseArr(gm.checkin_dates)
+        let newLastCheckin // 完成打卡时与主更新一并落库（最近打卡日），未完成不写
         if (taskProgress.finished) {
           // 完成打卡后答题记录变了：清掉试卷列表与学情聚合缓存，下次打开对应页面重算
           try { await db.from('zx_users').update({ sources_cache: null, study_cache: null }).eq('openid', studentId) } catch (e) {}
@@ -726,12 +856,13 @@ exports.main = async (event, context) => {
           } else {
             const today = beijingDate()
             if (dates.indexOf(today) < 0) dates.push(today)
-            const yesterday = beijingDate(Date.now() - 86400000)
-            const lastDate = gm.last_checkin_date ? String(gm.last_checkin_date).slice(0, 10) : ''
-            streak = lastDate === yesterday ? streak + 1 : (lastDate === today ? streak : 1)
-            await db.from('zx_gamification').update({ last_checkin_date: today }).eq('student_id', studentId)
           }
-          dates.sort()
+          dates = [...new Set(dates)].sort()
+          // 连续天数按日期集合重算（computeStreak）：普通完成与补签完成共用同一口径，
+          // 补签填上缺口后连续段自动变长；last_checkin_date 同步为集合中的最近一天，
+          // 与主更新同一条 update 落库，不再单独发一次写。
+          streak = computeStreak(dates, beijingDate(), streak)
+          newLastCheckin = dates.length ? dates[dates.length - 1] : null
         }
         // 账本最多保留 200 条
         const ledgerTrim = ledger.slice(-200)
@@ -744,17 +875,30 @@ exports.main = async (event, context) => {
           levelHistory.push({ level: lvInfo.level, name: lvInfo.name, at: nowIso, totalEarned })
           levelHistory = levelHistory.slice(-50)
         }
-        const gmUp = await db.from('zx_gamification').update({
+        const gmPatch = {
           energy, level, streak, checkin_dates: JSON.stringify(dates),
           energy_ledger: JSON.stringify(ledgerTrim), total_earned: totalEarned,
           level_history: JSON.stringify(levelHistory), updated_at: nowIso
-        }).eq('student_id', studentId)
+        }
+        if (newLastCheckin !== undefined) gmPatch.last_checkin_date = newLastCheckin
+        const gmUp = await db.from('zx_gamification').update(gmPatch).eq('student_id', studentId)
         if (gmUp && gmUp.error) console.warn('[submitAnswer] 养成落库失败', gmUp.error.message || gmUp.error)
         gamification = { energy, level, streak, checkinDates: dates, badges: parseArr(gm.badges), energyLedger: ledgerTrim, totalEarned, levelHistory }
         // 第 7 节徽章判定复用这批更新后数值（旧版在徽章段又重查了一遍养成行）
         gmAfter = { energy: energy, streak: streak, checkinCount: dates.length, badgesOwned: parseArr(gm.badges) }
       }
     } catch (e) { console.warn('[submitAnswer] 养成数据更新失败：', e && e.message) }
+
+    // 【快速复习】复习答题与打卡同口径计入学情与正确率曲线：清学情缓存，
+    // 并触发曲线预计算（不堵响应，前端本地合并兜底，同 D 提速口径）。
+    // 【P1】同类题练习（similar）同口径计入，一并处理。
+    if (reviewMode || similarMode) {
+      try { await db.from('zx_users').update({ study_cache: null }).eq('openid', studentId) } catch (e) {}
+      if (context) { try { context.callbackWaitsForEmptyEventLoop = false } catch (e) {} }
+      refreshAccCache(db, studentId).catch(function (e) {
+        console.warn('[submitAnswer] 复习后正确率预计算失败：', e && e.message)
+      })
+    }
 
     // 6) 【B 提速】中间题不再回读全量快照：回包只带本次变更行（masteryDeltas / wrongDelta），
     //    前端增量合并。仅在任务完成时回一次全量快照，供前端整体对齐、兜底增量漂移。
@@ -813,6 +957,8 @@ exports.main = async (event, context) => {
       score: (typeof grading.score === 'number' ? grading.score : undefined),
       maxScore: grading.maxScore || undefined,
       aiComment: grading.aiComment || undefined,
+      // 【P4】AI 错因建议：仅主观题 AI 判分且答错时下发，前端预选展示、学生确认才落库
+      errorSuggestion: (!correct && grading.errorSuggestion) ? grading.errorSuggestion : undefined,
       deltas,
       masteryDeltas, wrongDelta,
       taskProgress, gamification, newBadges, makeupResult

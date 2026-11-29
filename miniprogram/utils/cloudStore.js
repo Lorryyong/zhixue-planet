@@ -278,7 +278,12 @@ function setPreferredSubject(s) {
 // 提交单题作答：云端权威批改（客观题自动 / 主观题 AI，失败可自评），回写快照与反馈
 // answer: 单选=下标数字, 多选=下标数组, 填空=文本数组, 主观题=文本
 // selfGrade: 主观题 AI 不可用时的自评结果（true=答对）
-async function submitAnswerImpl(qid, answer, selfGrade) {
+// opts.review=true：快速复习模式——云端走同一主管线（review 标记、无 taskId），
+// 结果写入 reviewSession 而非 dailyTask，其余（增量合并/养成同步）完全一致。
+// opts.similar=true：【P1】练同类题模式——同为隔离落账（similar 标记），结果写 similarSession。
+async function submitAnswerImpl(qid, answer, selfGrade, opts) {
+  const review = !!(opts && opts.review)
+  const similar = !!(opts && opts.similar)
   const s = store.getState()
   const t = s.dailyTask
   const q = s.questions.find(x => x.id === qid)
@@ -286,8 +291,11 @@ async function submitAnswerImpl(qid, answer, selfGrade) {
   await auth.ensureStudentId() // 触发首次登录建档；身份由云端注入，无需下传
   const payload = {
     questionId: qid, answer, knowledgeTags: q.tags || [],
-    subject: q.subject || '数学', taskId: t && t.cloudId
+    subject: q.subject || '数学'
   }
+  if (similar) payload.similar = true
+  else if (review) payload.review = true
+  else payload.taskId = t && t.cloudId
   if (typeof selfGrade === 'boolean' || typeof selfGrade === 'number') payload.selfGrade = selfGrade
   const r = await cloud.call('submitAnswer', payload)
   if (!r || r.code !== 0) throw new Error((r && r.message) || '云端批改失败')
@@ -310,36 +318,46 @@ async function submitAnswerImpl(qid, answer, selfGrade) {
 
   const deltas = (r.deltas || []).map(d => ({ tag: d.tag, d: d.d }))
   const s2 = store.getState()
-  if (s2.dailyTask) {
+  const sess = similar ? s2.similarSession : (review ? s2.reviewSession : s2.dailyTask)
+  if (sess) {
     // 本场云端实际发放累计（首页/结果页展示口径 = 能量账本，避免本地公式估算）
-    s2.dailyTask.sessionGranted = (s2.dailyTask.sessionGranted || 0) + (Number(r.granted) || 0)
-    if (r.conqueredNow) s2.dailyTask.sessionConquered = (s2.dailyTask.sessionConquered || 0) + 1
-    s2.dailyTask.results = s2.dailyTask.results || []
+    sess.sessionGranted = (sess.sessionGranted || 0) + (Number(r.granted) || 0)
+    if (r.conqueredNow) sess.sessionConquered = (sess.sessionConquered || 0) + 1
+    sess.results = sess.results || []
     const rec = { qid, answer, sel: Array.isArray(answer) ? answer : answer, correct, deltas,
-      gradedBy: r.gradedBy, score: r.score, maxScore: r.maxScore, aiComment: r.aiComment }
-    const exist = s2.dailyTask.results.findIndex(x => x.qid === qid)
-    if (exist >= 0) s2.dailyTask.results[exist] = rec
-    else s2.dailyTask.results.push(rec)
-    if (r.taskProgress && r.taskProgress.finished) {
-      s2.dailyTask.status = 'done'
+      gradedBy: r.gradedBy, score: r.score, maxScore: r.maxScore, aiComment: r.aiComment,
+      // 【P4】AI 错因建议（仅主观题 AI 判分答错时有）：页面据此预选错因并标注「AI 猜测」
+      errorSuggestion: r.errorSuggestion || '' }
+    const exist = sess.results.findIndex(x => x.qid === qid)
+    if (exist >= 0) sess.results[exist] = rec
+    else sess.results.push(rec)
+    if (!review && r.taskProgress && r.taskProgress.finished) {
+      sess.status = 'done'
       // 云端确认整科完成 → 按云端任务日期记 ✓（本地任务的 date 即云端 task_date）
-      if (s2.dailyTask.cloudId) noteCloudTask({ task_date: s2.dailyTask.date, subject: s2.dailyTask.subject, status: 'done' })
+      if (sess.cloudId) noteCloudTask({ task_date: sess.date, subject: sess.subject, status: 'done' })
     }
     store.saveState(s2)
+  }
+  // 复习/同类练习答题计入累计刷题（本地先行计数，首页看板会再与云端对账；重复提交不重复计）
+  if ((review || similar) && !r.duplicate) {
+    try {
+      const n = Number(wx.getStorageSync('zx_total_answers_v1')) || 0
+      wx.setStorageSync('zx_total_answers_v1', n + 1)
+    } catch (e) {}
   }
   // 补签任务答完：云端已扣卡+记账，这里同步本地补签卡状态并清空 active
   if (r.makeupResult) {
     try { settings.applyMakeupResult(r.makeupResult) } catch (e) {}
   }
-  return { correct, q, deltas, granted: Number(r.granted) || 0, conqueredNow: !!r.conqueredNow, gradedBy: r.gradedBy, score: r.score, maxScore: r.maxScore, aiComment: r.aiComment, newBadges: r.newBadges || [], makeupResult: r.makeupResult || null, fromCloud: true }
+  return { correct, q, deltas, granted: Number(r.granted) || 0, conqueredNow: !!r.conqueredNow, alreadyConquered: !!r.alreadyConquered, gradedBy: r.gradedBy, score: r.score, maxScore: r.maxScore, aiComment: r.aiComment, errorSuggestion: r.errorSuggestion || '', newBadges: r.newBadges || [], makeupResult: r.makeupResult || null, fromCloud: true }
 }
 
 /* 【A 提速】提交串行队列：先行判题后落账转入后台，必须逐题顺序落账——
  * 否则两题并发提交会在云端的任务进度/能量账本上读-改-写互相覆盖（丢计数/丢能量）。
  * 所有 submitAnswer 调用（普通提交与自评提交）统一排队。 */
 let _submitChain = Promise.resolve()
-function submitAnswer(qid, answer, selfGrade) {
-  const p = _submitChain.then(function () { return submitAnswerImpl(qid, answer, selfGrade) })
+function submitAnswer(qid, answer, selfGrade, opts) {
+  const p = _submitChain.then(function () { return submitAnswerImpl(qid, answer, selfGrade, opts) })
   _submitChain = p.then(function () {}, function () {})
   return p
 }
@@ -349,7 +367,7 @@ function submitAnswer(qid, answer, selfGrade) {
  * 云端落账返回后 submitAnswerImpl 会以权威结果覆盖同一条记录（按 qid 替换），不一致时以云端为准。
  * 只判对错、不碰能量：能量数字一律等云端 granted 回来后才累加（硬边界）。
  * 主观题返回 null（维持等 AI/自评的原流程）。 */
-function preJudge(qid, answer) {
+function preJudge(qid, answer, opts) {
   const s = store.getState()
   const q = s.questions.find(x => x.id === qid)
   if (!q) return null
@@ -357,28 +375,33 @@ function preJudge(qid, answer) {
   const jr = qt.judgeObjective(q, answer)
   if (!jr) return null
   const correct = !!jr.correct
-  if (s.dailyTask) {
-    s.dailyTask.results = s.dailyTask.results || []
+  const sess = (opts && opts.similar) ? s.similarSession : ((opts && opts.review) ? s.reviewSession : s.dailyTask)
+  if (sess) {
+    sess.results = sess.results || []
     const rec = { qid, answer, sel: answer, correct, deltas: [], gradedBy: 'auto', pending: true }
-    const exist = s.dailyTask.results.findIndex(x => x.qid === qid)
-    if (exist >= 0) s.dailyTask.results[exist] = rec
-    else s.dailyTask.results.push(rec)
+    const exist = sess.results.findIndex(x => x.qid === qid)
+    if (exist >= 0) sess.results[exist] = rec
+    else sess.results.push(rec)
     store.saveState(s)
   }
   return { correct, q }
 }
 
 // P0-1 错因自选：把某道错题的错因改为学生自选四分类（云端落库 + 本地缓存同步）
-async function setErrorType(qid, errorType) {
-  const r = await cloud.call('submitAnswer', { action: 'setErrorType', questionId: qid, errorType })
+// 【P4】source 明示来源：'self'（默认，学生点选）/ 'ai'（学生确认 AI 预填建议、未改动）；
+// 云端校验取值后落库，本地缓存同步以云端回执的 source 为准。
+async function setErrorType(qid, errorType, source) {
+  const src = source === 'ai' ? 'ai' : 'self'
+  const r = await cloud.call('submitAnswer', { action: 'setErrorType', questionId: qid, errorType, source: src })
   if (!r || r.code !== 0) throw new Error((r && r.message) || '错因保存失败')
   const s = store.getState()
   const w = (s.wrongbook || []).find(x => x.questionId === qid)
-  if (w) { w.errorType = errorType; w.errorTypeSource = 'self'; store.saveState(s) }
+  if (w) { w.errorType = errorType; w.errorTypeSource = r.source || src; store.saveState(s) }
   return r
 }
 
-// 快速复习自评：错题本过卡模式（记住了/没记住）→ 云端推进排期 + 发放能量，本地同步错题行与能量
+// 【旧版兼容】快速复习闪卡自评（记住了/没记住）：2026-11-29 起复习页改走 submitAnswer
+// 的 review 模式（逐题作答），此函数仅留给旧版本页面，不再被新版复习页调用。
 async function reviewAnswer(qid, remembered) {
   await auth.ensureStudentId()
   const r = await cloud.call('submitAnswer', { action: 'reviewAnswer', questionId: qid, remembered: !!remembered })
@@ -402,6 +425,173 @@ async function reviewAnswer(qid, remembered) {
     wx.setStorageSync('zx_total_answers_v1', n + 1)
   } catch (e) {}
   store.saveState(s)
+  return r
+}
+
+/* ============ 快速复习（打卡式，2026-11-29 改造） ============
+ * 选科 → 云端下发该科到期错题队列 → 逐题按打卡同一管线作答（submitAnswer review 模式）。
+ * 复习会话存 store.reviewSession（与 dailyTask 同构：questionIds/results/sessionGranted），
+ * cloudStore.submitAnswer(..., {review:true}) 的结果就写进这个会话。 */
+
+// 有到期错题的科目及题数（复习页选科列表）
+async function reviewSubjects() {
+  await auth.ensureStudentId()
+  const r = await cloud.call('submitAnswer', { action: 'reviewSubjects' })
+  if (!r || r.code !== 0) throw new Error((r && r.message) || '复习科目加载失败')
+  return { subjects: r.subjects || [], total: Number(r.total) || 0 }
+}
+
+// 某科到期错题队列：完整题目进本地缓存，并开启复习会话
+async function reviewQueue(subject) {
+  await auth.ensureStudentId()
+  const r = await cloud.call('submitAnswer', { action: 'reviewQueue', subject })
+  if (!r || r.code !== 0) throw new Error((r && r.message) || '复习队列加载失败')
+  const questions = r.questions || []
+  cacheQuestions(questions)
+  const s = store.getState()
+  s.reviewSession = {
+    subject, questionIds: questions.map(q => q.id), idx: 0,
+    results: [], sessionGranted: 0, sessionConquered: 0, conqueredIds: []
+  }
+  store.saveState(s)
+  return { subject, questions, session: s.reviewSession }
+}
+
+/* ============ 【P1】练同类题 ============
+ * 锚定一道错题，云端 composeTask 按其主知识点字典代码从自有题池抽同类题（3–5 道），
+ * 题目进缓存并开启 similarSession（与 reviewSession 同构），答题走 submitAnswer 的
+ * similar 隔离模式（复用复习页 mode=similar 作答）。可抽不足 2 道时云端回 insufficient，
+ * 这里原样透传给页面如实提示，绝不组卷凑数。 */
+async function composeSimilar(questionId) {
+  await auth.ensureStudentId()
+  const r = await cloud.call('composeTask', { action: 'composeSimilar', questionId })
+  if (!r || r.code !== 0) throw new Error((r && r.message) || '同类题组卷失败')
+  if (r.insufficient) {
+    return { insufficient: true, available: Number(r.available) || 0, tag: r.tag || '', message: r.message || '同类题不足' }
+  }
+  const questions = r.questions || []
+  cacheQuestions(questions)
+  const s = store.getState()
+  s.similarSession = {
+    subject: r.subject || '', tag: r.tag || '', sourceQid: questionId,
+    questionIds: questions.map(q => q.id), idx: 0,
+    results: [], sessionGranted: 0, sessionConquered: 0, conqueredIds: []
+  }
+  store.saveState(s)
+  return { insufficient: false, questions, session: s.similarSession, tag: r.tag || '' }
+}
+
+/* ============ 图片体积治理 + 报错人性化（P3 真机故障修复，整卷/P3 共用） ============
+ * wx.cloud.callFunction 入参上限 1MB：相机原图 3–8MB、base64 再胀 1/3，直传必被 SDK
+ * 在客户端拦下（data exceed max size），请求根本到不了云函数——2026-11-29 真机实报。
+ * prepareImageForAi：小图直用、大图阶梯压缩，每档实测 base64 长度达标才发；
+ * friendlyAiError：SDK/网络原始报错映射成人话（原文只进 console），云端业务文案直传。 */
+const AI_IMG_B64_BUDGET = 750000 // base64 字符上限：≈562KB 二进制，JSON 总量距 1MB 上限留 ≥24% 余量
+const AI_IMG_RAW_SKIP = 500 * 1024 // 原图 ≤500KB 不压缩直用（base64 ≤683K 字符，仍在预算内）
+
+function fileSizeOf(filePath) {
+  return new Promise(resolve => {
+    if (!filePath || !wx.getFileSystemManager) { resolve(0); return }
+    wx.getFileSystemManager().getFileInfo({
+      filePath,
+      success: res => resolve((res && res.size) || 0),
+      fail: () => resolve(0)
+    })
+  })
+}
+
+// 压一档：长边压到 maxEdge（等比缩放）、JPEG 质量 quality；不支持/失败返回 ''
+function compressImageOnce(src, maxEdge, quality) {
+  return new Promise(resolve => {
+    if (!wx.compressImage || !wx.getImageInfo) { resolve(''); return }
+    wx.getImageInfo({
+      src,
+      success(info) {
+        const opts = {
+          src, quality,
+          success: r => resolve((r && r.tempFilePath) || ''),
+          fail: () => resolve('')
+        }
+        const w = (info && info.width) || 0, h = (info && info.height) || 0
+        if (w > maxEdge || h > maxEdge) {
+          if (w >= h) opts.compressedWidth = maxEdge
+          else opts.compressedHeight = maxEdge
+        }
+        wx.compressImage(opts)
+      },
+      fail: () => resolve('')
+    })
+  })
+}
+
+// 备好一张可直传 AI 的图：返回 { b64, mimeType }；压不进预算/读不到文件抛人话错误
+async function prepareImageForAi(filePath) {
+  if (!filePath) throw new Error('没有收到照片，请重新拍摄')
+  const rawMime = /\.png$/i.test(String(filePath)) ? 'image/png' : 'image/jpeg'
+  const size = await fileSizeOf(filePath)
+  if (size > 0 && size <= AI_IMG_RAW_SKIP) {
+    const b64 = await readFileBase64(filePath)
+    if (b64 && b64.length <= AI_IMG_B64_BUDGET) return { b64, mimeType: rawMime }
+  }
+  const ladder = [[1600, 72], [1280, 55], [1024, 40]]
+  for (let i = 0; i < ladder.length; i++) {
+    const p = await compressImageOnce(filePath, ladder[i][0], ladder[i][1])
+    if (!p) continue
+    const b64 = await readFileBase64(p)
+    if (b64 && b64.length <= AI_IMG_B64_BUDGET) return { b64, mimeType: 'image/jpeg' }
+  }
+  // 压缩不可用时的兜底：原图 base64 在预算内仍可用
+  const raw = await readFileBase64(filePath)
+  if (raw && raw.length <= AI_IMG_B64_BUDGET) return { b64: raw, mimeType: rawMime }
+  if (!raw) throw new Error('照片读取失败，请重新拍摄')
+  throw new Error('照片太大了，请离近一点、对准题目重拍一张')
+}
+
+// SDK/网络原始报错 → 人话；云端业务文案（中文）原样直传，原始错误由调用方打 console
+function friendlyAiError(e, fallback) {
+  const raw = (e && e.message) || ''
+  if (/exceed max size/i.test(raw)) return '照片太大了，请离近一点、对准题目重拍一张'
+  if (/timeout|timed out/i.test(raw)) return '识别超时，网络可能不稳定，请重试'
+  if (/callFunction:fail/i.test(raw)) return '网络不好，请检查网络后重试'
+  return raw || fallback || '识别失败，请换一张更清晰的照片重试'
+}
+
+/* ============ 【P3】单题拍照直达错题本 ============
+ * recognizeSingleWrong：拍照 → recognize extractOne 只识别一道题返回草稿（不写库、
+ * 失败明确报错不用样题顶替），供 question-editor 简化校对。
+ * addWrongQuestion：校对确认 → recognize addWrongQuestion 双写（题库 + 错题本），
+ * 返回的题目/错题行同步进本地缓存，错题本页立即刷新可见。 */
+async function recognizeSingleWrong(filePath, subject) {
+  await auth.ensureStudentId()
+  const img = await prepareImageForAi(filePath) // 先压缩到达标再发，杜绝 data exceed max size
+  let r
+  try {
+    r = await cloud.call('recognize', {
+      action: 'extractOne',
+      imageBase64: 'data:' + img.mimeType + ';base64,' + img.b64,
+      mimeType: img.mimeType, subject: subject || '数学'
+    })
+  } catch (e) {
+    console.warn('[recognizeSingleWrong] 识别调用失败：', e && (e.message || e))
+    throw new Error(friendlyAiError(e, '识别失败，请换一张更清晰的照片重试'))
+  }
+  if (!r || r.code !== 0) throw new Error((r && r.message) || '识别失败，请换一张更清晰的照片重试')
+  if (!r.question || !r.question.stem) throw new Error('没有识别出题目，请对准一道题重新拍')
+  return r.question
+}
+
+async function addWrongQuestion(question) {
+  await auth.ensureStudentId()
+  let r
+  try {
+    r = await cloud.call('recognize', { action: 'addWrongQuestion', question })
+  } catch (e) {
+    console.warn('[addWrongQuestion] 入库调用失败：', e && (e.message || e))
+    throw new Error(friendlyAiError(e, '加入错题本失败，请重试'))
+  }
+  if (!r || r.code !== 0) throw new Error((r && r.message) || '加入错题本失败')
+  if (r.question) cacheQuestions([r.question])
+  if (r.wrong) applyDeltas(null, r.wrong)
   return r
 }
 
@@ -440,7 +630,7 @@ function uploadPdfTempUrl(filePath) {
   })
 }
 
-// 识别试卷：图片走 base64（视觉模型支持）；PDF 走云存储公网临时 URL（GLM 文件输入要求）；无文件走样题
+// 识别试卷：图片经 prepareImageForAi 压缩达标后走 base64（视觉模型支持）；PDF 走云存储公网临时 URL（文件输入要求）；无文件走样题
 async function recognize(filePath, fileName, subject, asSystem) {
   await auth.ensureStudentId() // 触发首次登录建档；身份由云端注入，无需下传
   let imageBase64 = '', fileUrl = '', mimeType = ''
@@ -450,18 +640,26 @@ async function recognize(filePath, fileName, subject, asSystem) {
       fileUrl = await uploadPdfTempUrl(filePath)
       if (fileUrl) mimeType = 'application/pdf'
     } else {
-      const b64 = await readFileBase64(filePath)
-      if (b64) {
-        imageBase64 = 'data:' + (/\.png$/.test(lower) ? 'image/png' : 'image/jpeg') + ';base64,' + b64
-        mimeType = /\.png$/.test(lower) ? 'image/png' : 'image/jpeg'
-      }
+      // 与 P3 同一治理：chooseMedia 的 compressed 只是微信预压缩，高像素机型仍可能超
+      // callFunction 1MB 上限，必须再过 prepareImageForAi 实测达标才发（同雷同修）
+      const img = await prepareImageForAi(filePath)
+      imageBase64 = 'data:' + img.mimeType + ';base64,' + img.b64
+      mimeType = img.mimeType
     }
   }
-  const r = await cloud.call('recognize', {
-    imageBase64, fileUrl, mimeType,
-    fileName: fileName || '示例试卷.pdf', subject: subject || '数学',
-    asSystem: !!asSystem
-  })
+  let r
+  try {
+    r = await cloud.call('recognize', {
+      imageBase64, fileUrl, mimeType,
+      fileName: fileName || '示例试卷.pdf', subject: subject || '数学',
+      asSystem: !!asSystem
+    })
+  } catch (e) {
+    console.warn('[recognize] 云端识别调用失败：', e && (e.message || e))
+    const fe = new Error(friendlyAiError(e, '云端识别失败'))
+    if (e && e.code) fe.code = e.code
+    throw fe
+  }
   if (!r || r.code !== 0) {
     const e = new Error((r && r.message) || '云端识别失败')
     if (r && r.code) e.code = r.code
@@ -677,10 +875,12 @@ async function handleFeedback(id, handleAction, patch, note) {
 
 module.exports = {
   STUDENT_ID, getStudentId,
-  composeTask, todayBoard, getBoard, submitAnswer, preJudge, applyDeltas, setErrorType, reviewAnswer, recognize, importExcel, confirmPaper, updateQuestion, loadPaper,
+  composeTask, todayBoard, getBoard, submitAnswer, preJudge, applyDeltas, setErrorType, reviewAnswer, reviewSubjects, reviewQueue, composeSimilar, recognizeSingleWrong, addWrongQuestion, recognize, importExcel, confirmPaper, updateQuestion, loadPaper,
   listSources, setSourceEnabled, loadSource,
   deleteQuestion, deleteSource, listAllSources, listGroupQuestions, promoteSourceToSystem,
   submitFeedback, listFeedback, handleFeedback,
   getPreferredSubject, setPreferredSubject,
-  cacheQuestions, cacheTask, cacheSnapshots
+  cacheQuestions, cacheTask, cacheSnapshots,
+  // 内部助手（供离线测试断言体积治理与报错映射）
+  _test: { prepareImageForAi, friendlyAiError, AI_IMG_B64_BUDGET, AI_IMG_RAW_SKIP }
 }

@@ -75,7 +75,6 @@ function ensureStudentId() {
       resolve(id)
     }
     if (!cloud.isCloudReady()) { fallback(); return }
-    const CLOUD_RESET_FLAG = 'zx_cloud_energy_reset_v193'
     cloud.call('login', {})
       .then(r => {
         const id = (r && r.studentId)
@@ -93,23 +92,13 @@ function ensureStudentId() {
           try { store.applyCloudGamification(store.getState(), g) } catch (e) {}
         }
         const withLedger = g => Object.assign({}, g, { energyLedger: (r && r.energyLedger) || [] })
-        // 能量重置：真实身份且未重置过 → 云端清零一次（从今天答题起算），之后不再重置
-        let needReset = false
-        try { needReset = (mode === 'openid') && !wx.getStorageSync(CLOUD_RESET_FLAG) } catch (e) { needReset = (mode === 'openid') }
-        if (needReset) {
-          cloud.call('login', { action: 'resetEnergy' })
-            .then(rr => {
-              try { wx.setStorageSync(CLOUD_RESET_FLAG, true) } catch (e) {}
-              if (rr && rr.code === 0 && rr.gamification) applyG(rr.gamification)
-              else if (r.gamification) applyG(withLedger(r.gamification))
-            })
-            .catch(() => { if (r.gamification) applyG(withLedger(r.gamification)) })
-            .then(() => resolve(id))
-        } else {
-          // 用云端养成快照恢复本地（换设备数据一致）
-          if (r.gamification) applyG(withLedger(r.gamification))
-          resolve(id)
-        }
+        // 【2026-11-29 移除】旧版在这里按本地标记 zx_cloud_energy_reset_v193 触发一次性
+        // login resetEnergy（v1.9.3 脏能量清理迁移）。该标记只存手机本地：换设备/清缓存/
+        // 扫预览版（独立 Storage）都会让标记丢失 → 误判「未重置」→ 再次把云端能量、
+        // 连续打卡天数、checkin_dates、账本清零（2026-11-28 晚实际发生：streak 7→ 重建为 2）。
+        // 迁移早已完成，前端不再调用 resetEnergy；云端该动作也已加「有真实历史则拒绝」守卫。
+        if (r.gamification) applyG(withLedger(r.gamification))
+        resolve(id)
       })
       .catch(() => fallback())
   })

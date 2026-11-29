@@ -1,4 +1,1 @@
-{
-  "navigationBarTitleText": "智学星球",
-  "usingComponents": {}
-}
+{"navigationBarTitleText":"智学星球","usingComponents":{"question-editor":"../../components/question-editor/index"}}

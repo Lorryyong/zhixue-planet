@@ -11,6 +11,8 @@ Page({
     loading: true, combo: 0, shownEnergy: 0, cloudMode: false, makeupDate: '',
     // P0-1 错因四分类（答错后点选，帮系统对症排复习）
     errType: '',
+    // 【P4】AI 错因建议：主观题 AI 判分答错时预选并标注「AI 猜测」，确认前不落库
+    aiErrType: '', aiErrPending: false,
     errTypeOptions: [
       { v: 'knowledge', label: '知识性·没掌握' },
       { v: 'method', label: '方法性·思路错' },
@@ -141,7 +143,10 @@ Page({
       stem: q.stem, opts, blankCount,
       correctText,
       showFb: !!res, correct: res ? res.correct : false,
-      errType: (res && !res.correct) ? ((function () { const w = s.wrongbook.find(x => x.questionId === q.id); const et = w ? (w.errorType || '') : ''; return et === 'concept' ? 'knowledge' : et })()) : '',
+      // 【P4】有 AI 错因建议时预选建议项（标注「AI 猜测」，确认才落库）；否则沿用错题本现有错因
+      errType: (res && !res.correct) ? (res.errorSuggestion || (function () { const w = s.wrongbook.find(x => x.questionId === q.id); const et = w ? (w.errorType || '') : ''; return et === 'concept' ? 'knowledge' : et })()) : '',
+      aiErrType: (res && !res.correct && res.errorSuggestion) ? res.errorSuggestion : '',
+      aiErrPending: !!(res && !res.correct && res.errorSuggestion),
       gradedBy: res ? (res.gradedBy || 'auto') : '',
       aiComment: res ? (res.aiComment || '') : '',
       scoreText: (res && res.score != null && res.maxScore) ? (res.score + '/' + res.maxScore) : '',
@@ -341,13 +346,17 @@ Page({
   },
 
   // P0-1：答错后点选错因（可选，不选保留系统推断）；云端落库，本地模式写本地错题本
+  // 【P4】AI 预选待确认：点中建议项本身 = 确认 AI 建议（source='ai'）；改选其他项 = 学生自选（'self'）
   async pickErrorType(e) {
     const v = e.currentTarget.dataset.v
-    if (!v || v === this.data.errType) return
+    if (!v) return
     const qid = this.data.currentQId
-    this.setData({ errType: v })
+    const aiPending = this.data.aiErrPending
+    const isAiConfirm = aiPending && v === this.data.aiErrType
+    if (!aiPending && v === this.data.errType) return
+    this.setData({ errType: v, aiErrPending: false })
     if (this.data.cloudMode) {
-      try { await cloudStore.setErrorType(qid, v) } catch (err) { /* 保存失败不打断答题 */ }
+      try { await cloudStore.setErrorType(qid, v, isAiConfirm ? 'ai' : 'self') } catch (err) { /* 保存失败不打断答题 */ }
     } else {
       const s = store.getState()
       const w = s.wrongbook.find(x => x.questionId === qid)

@@ -23,9 +23,20 @@
 
   <view wx:if="{{tab === 'day' && heat.length}}" class="card heat-card">
     <view class="heat-hd"><text class="heat-t">学习热力图</text><text class="heat-s">近 15 周 · 颜色越深答题越多</text></view>
-    <view class="heat">
-      <view wx:for="{{heat}}" wx:key="index" class="heat-col">
-        <view wx:for="{{item}}" wx:for-item="cell" wx:key="key" class="heat-cell lv{{cell.lv}} {{cell.future ? 'fut' : ''}} {{cell.cur ? 'cur' : ''}}"></view>
+    <view class="heat-row">
+      <view class="heat">
+        <view wx:for="{{heat}}" wx:key="index" class="heat-col">
+          <view wx:for="{{item}}" wx:for-item="cell" wx:key="key" class="heat-cell lv{{cell.lv}} {{cell.future ? 'fut' : ''}} {{cell.cur ? 'cur' : ''}}"></view>
+        </view>
+      </view>
+      <view class="heat-days">
+        <text class="heat-day">周一</text>
+        <text class="heat-day">周二</text>
+        <text class="heat-day">周三</text>
+        <text class="heat-day">周四</text>
+        <text class="heat-day">周五</text>
+        <text class="heat-day">周六</text>
+        <text class="heat-day">周日</text>
       </view>
     </view>
     <view class="heat-lg"><text>少</text><view class="heat-cell lv0"></view><view class="heat-cell lv1"></view><view class="heat-cell lv2"></view><view class="heat-cell lv3"></view><text>多</text></view>

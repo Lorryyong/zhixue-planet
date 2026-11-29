@@ -6,9 +6,18 @@
   <view wx:if="{{dueCount > 0}}" class="review-entry" bindtap="goReview">
     <view class="re-main">
       <view class="re-t">快速复习</view>
-      <view class="re-s">{{dueCount}} 道错题已到期 · 过卡自评，节奏更快</view>
+      <view class="re-s">{{dueCount}} 道错题已到期 · 选科目逐题作答，和打卡一样判题</view>
     </view>
     <view class="re-go">开始 ›</view>
+  </view>
+
+  <!-- 【P3】拍照录错题：练习册/教辅上的错题拍一张直接进错题本 -->
+  <view class="photo-entry" bindtap="photoWrong">
+    <view class="re-main">
+      <view class="re-t">📷 拍照录错题</view>
+      <view class="re-s">练习册、教辅上的错题，拍一张直接进错题本</view>
+    </view>
+    <view class="re-go">去拍 ›</view>
   </view>
 
   <!-- 科目栏：分布与清单共用同一个选择，全页只出现一次 -->
@@ -98,8 +107,13 @@
         </view>
         <view wx:else class="d-analysis-hidden" bindtap="showAnalysisNow">先自己想一想，想好了点这里看解析 ›</view>
         <view class="d-stat">错 {{detail.wrongCount}} 次 · 连对 {{detail.continuousCorrect}} · {{detail.conquered ? '已攻克' : detail.dueLabel}}<text wx:if="{{detail.stabShort}}"> · {{detail.stabShort}}</text></view>
+        <!-- 【P1】练同类题：按本题主知识点从自有题池抽 3–5 道组一轮练习 -->
+        <button class="btn dlg-btn similar" loading="{{similarBusy}}" disabled="{{similarBusy}}" bindtap="practiceSimilar">练同类题（找这个知识点的题练一轮）</button>
       </block>
       <button class="btn dlg-btn" bindtap="closeDetail">关闭</button>
     </view>
   </view>
+
+  <!-- 【P3】拍照识别草稿校对（复用 question-editor 组件） -->
+  <question-editor visible="{{photoOpen}}" question="{{photoQuestion}}" showSubject="{{true}}" saving="{{photoSaving}}" saveText="确认加入错题本" bindsave="onPhotoEditorSave" bindcancel="closePhotoEditor"></question-editor>
 </view>

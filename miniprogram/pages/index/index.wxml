@@ -103,16 +103,6 @@
     <view wx:if="{{accHasData && !accPrevHas}}" class="acc-note">上月同期暂无打卡数据，有数据后自动对比</view>
   </view>
 
-  <view class="ucard" bindtap="goPlanet">
-    <image wx:if="{{uImg}}" class="uimg" src="{{uImg}}" mode="aspectFill"></image>
-    <view class="umain">
-      <view class="ut1">Lv.{{uLevel}} · {{uName}}<text class="utitle">{{uTitle}}</text></view>
-      <view class="ut2" wx:if="{{!uIsMax}}">本级进度 {{uPct}}% · 距 Lv.{{uLevel + 1}} 还差 {{uToNext}} · ⚡{{uEnergy}}</view>
-      <view class="ut2" wx:else>已达最高等级 · ⚡{{uEnergy}}</view>
-    </view>
-    <text class="uarr">›</text>
-  </view>
-
   <view class="rank-entry" bindtap="openRank">
     <view class="re-ic"><image class="ic-img" src="/images/icons/trophy.png" mode="aspectFit"></image></view>
     <view class="re-main">

@@ -232,7 +232,7 @@ const SYSTEM_PROMPT = '你是中考试卷拆题助手。从试卷中抽取题目
 
 /** 调视觉大模型拆题；失败抛出异常由上层降级。dictPrompt 非空时（英语）约束知识点只能选字典代码 */
 async function aiExtract(imageBase64, fileUrl, mimeType, subject, dictPrompt) {
-  const modelName = process.env.AI_MODEL || 'glm-5.3-flash'
+  const modelName = process.env.AI_MODEL || 'hy4-flash'
   const app = tcb.init({ env: tcb.SYMBOL_CURRENT_ENV, timeout: 120000 })
   const ai = app.ai()
   const model = ai.createModel('cloudbase')
@@ -317,7 +317,7 @@ async function invalidateSourcesCache(db, openid) {
 
 exports.main = async (event) => {
   const p = parseEvent(event)
-  const { action, fileID, fileUrl, excelBase64, fileName, subject, paperId, questionId, patch, imageBase64, mimeType, enabled, original, scope, filters, doInit, asSystem, targetStudentId } = p
+  const { action, fileID, fileUrl, excelBase64, fileName, subject, paperId, questionId, patch, imageBase64, mimeType, enabled, original, scope, filters, doInit, asSystem, targetStudentId, question } = p
   // 【安全】身份只认微信云调用注入的 openid，忽略前端传入的 studentId
   const studentId = getCallerOpenId()
   if (!studentId) return respond(event, { code: -401, message: '无法验证微信身份，请通过 wx.cloud.callFunction 调用', needWxCall: true })
@@ -1334,6 +1334,186 @@ exports.main = async (event) => {
       return respond(event, {
         code: 0, published, syncedUsers, syncedRows, converted,
         message: '已转为系统试卷：公共库新增 ' + published + ' 题，分发给 ' + syncedUsers + ' 位用户，本人 ' + converted + ' 题已转为系统'
+      })
+    } catch (e) {
+      return respond(event, { code: -1, message: e && e.message })
+    }
+  }
+
+  // ============ 【P3 单题拍照·识别】action=extractOne：只识别一道题并返回草稿，不写库 ============
+  // 与整卷流的区别：识别失败/为空必须明确报错，绝不降级样题顶替（项目老规矩）。
+  // 草稿经前端 question-editor 简化校对后，再由 addWrongQuestion 双写入库。
+  if (action === 'extractOne') {
+    const appDb = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })
+    const db = appDb.rdb()
+    try {
+      if ((process.env.RECOGNIZE_MODE || 'ai') === 'demo') {
+        return respond(event, { code: -1, message: '识别服务未开启，暂时无法拍照录题' })
+      }
+      if (!imageBase64 && !fileUrl) {
+        return respond(event, { code: -1, message: '没有收到照片，请重新拍摄' })
+      }
+      const subj = subject || '数学'
+      let dict = null
+      let dictPrompt = ''
+      try {
+        dict = await kdict.load(db, subj)
+        if (kdict.hasDict(dict)) dictPrompt = kdict.promptList(dict)
+        else dict = null
+      } catch (e) { dict = null }
+      let extracted
+      try {
+        extracted = await aiExtract(imageBase64, fileUrl, mimeType, subj, dictPrompt)
+      } catch (e) {
+        return respond(event, { code: -1, message: '识别失败：' + ((e && e.message) || '请换一张更清晰的照片重试') })
+      }
+      const first = (extracted || [])[0]
+      if (!first || !first.stem) {
+        return respond(event, { code: -2, message: '没有识别出题目，请对准一道题、拍清楚一点再试' })
+      }
+      let tags = first.knowledge_tags || []
+      if (dict) tags = kdict.mapTags(dict, tags).codes
+      return respond(event, {
+        code: 0,
+        question: {
+          q_type: first.q_type, stem: first.stem, options: first.options || [],
+          answer: first.answer, scoring_points: first.scoring_points || [],
+          score: first.score, analysis: first.analysis || '',
+          tags: tags, knowledge_tags: tags,
+          knowledge_points: kbook.buildKnowledgePoints(tags, [], subj, ''),
+          subject: subj, confidence: first.confidence || 0.9,
+          original: '', year: 0, grade: '', region: '', term: ''
+        }
+      })
+    } catch (e) {
+      return respond(event, { code: -1, message: e && e.message })
+    }
+  }
+
+  // ============ 【P3 单题拍照·入库】action=addWrongQuestion：校对确认后双写 ============
+  // ① 进 zx_questions（scope='user' 本人题库，confirmed=true，标签走字典收口）；
+  // ② 在 zx_wrongbook 建行，字段口径与 submitAnswer「打卡答错新建行」完全一致
+  //    （error_type 按标签数推断、stability=1、difficulty 知识类 6/其余 5、次日到期、active）。
+  // 同题干已在错题本（active）时不重复建行，返回 duplicated 让前端提示。
+  if (action === 'addWrongQuestion') {
+    const appDb = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })
+    const db = appDb.rdb()
+    try {
+      const qin = (question && typeof question === 'object') ? question : {}
+      const subj = String(qin.subject || subject || '数学').slice(0, 20)
+      const type = qt.normalizeType(qin.q_type)
+      const m = qt.meta(type)
+      const stem = String(qin.stem || '').trim().slice(0, 1000)
+      if (!stem) return respond(event, { code: -1, message: '题干不能为空' })
+      const options = m.hasOptions
+        ? (Array.isArray(qin.options) ? qin.options.slice(0, 6).map(function (x) { return String(x == null ? '' : x).slice(0, 300) }).filter(function (x) { return x !== '' }) : [])
+        : []
+      let answer
+      const rawAns = qt.asValue(qin.answer)
+      if (m.answerKind === 'index') {
+        answer = Number(rawAns)
+        if (!Number.isInteger(answer) || answer < 0 || answer >= Math.max(options.length, 1)) answer = 0
+      } else if (m.answerKind === 'indexArray') {
+        answer = (Array.isArray(rawAns) ? rawAns : []).map(Number).filter(function (n) { return Number.isInteger(n) && n >= 0 && n < options.length })
+      } else if (m.answerKind === 'textArray') {
+        answer = (Array.isArray(rawAns) ? rawAns : [rawAns]).map(function (x) { return String(x == null ? '' : x) })
+      } else {
+        answer = String(rawAns == null ? '' : rawAns)
+      }
+      const scoringPoints = (Array.isArray(qin.scoring_points) ? qin.scoring_points : []).slice(0, 8)
+        .map(function (pp) { return { point: String((pp && (pp.point || pp.text)) || '').slice(0, 80), score: Number((pp && pp.score) || 0) } })
+        .filter(function (pp) { return pp.point })
+      const analysis = String(qin.analysis || '').slice(0, 800)
+      // 内容安全（与导入链路同口径）
+      const chk = await contentCheck.checkText(stem + ' ' + analysis, studentId)
+      if (!chk || !chk.pass) return respond(event, { code: -5, message: '题目内容未通过安全检查，未入库' })
+      // 知识点标签过字典收口（代码保留、名称/别名转代码、字典外丢弃）
+      let tags = Array.isArray(qin.knowledge_tags) ? qin.knowledge_tags.map(String)
+        : (Array.isArray(qin.tags) ? qin.tags.map(String) : [])
+      try {
+        const dict = await kdict.load(db, subj)
+        if (kdict.hasDict(dict)) tags = kdict.mapTags(dict, tags).codes
+      } catch (e) { /* 字典读取失败保留原标签 */ }
+      const grade = String(qin.grade || '')
+      const kps = kbook.buildKnowledgePoints(tags, qin.knowledge_points, subj, grade)
+      const stemKey = stem.replace(/\s+/g, ' ').trim()
+      // 去重：本人同题干且已在错题本 active → 直接返回既有题，不重复建行
+      const ownRes = await db.from('zx_questions').select('id,stem')
+        .eq('student_id', studentId).eq('subject', subj).limit(500)
+      const dupCand = (ownRes.data || []).find(function (r) {
+        return String(r.stem || '').replace(/\s+/g, ' ').trim() === stemKey
+      })
+      if (dupCand) {
+        const wbRes = await db.from('zx_wrongbook').select('*')
+          .eq('student_id', studentId).eq('question_id', dupCand.id).eq('status', 'active').limit(1)
+        const existW = wbRes.data && wbRes.data[0]
+        if (existW) {
+          const fullRes = await db.from('zx_questions').select('*').eq('id', dupCand.id).limit(1)
+          const fr = fullRes.data && fullRes.data[0]
+          return respond(event, {
+            code: 0, duplicated: true, questionId: dupCand.id, wrong: existW,
+            question: fr ? {
+              id: fr.id, q_type: qt.normalizeType(fr.q_type), stem: fr.stem,
+              options: parseArr(fr.options), answer: qt.asValue(fr.answer),
+              scoring_points: qt.asValue(fr.scoring_points) || [],
+              score: Number(fr.score) || (m.family === 'subjective' ? 10 : 2),
+              analysis: fr.analysis || '', tags: parseArr(fr.knowledge_tags),
+              knowledge_points: parseArr(fr.knowledge_points), subject: fr.subject || subj,
+              original: fr.original || '', year: Number(fr.year) || 0,
+              grade: fr.grade || '', region: fr.region || '', confidence: Number(fr.confidence) || 1
+            } : null
+          })
+        }
+      }
+      const nowIso = new Date().toISOString()
+      const pid = genId('p')
+      await db.from('zx_papers').insert({
+        id: pid, student_id: studentId, scope: 'user',
+        title: '拍照录错题', subject: subj,
+        grade: grade || '九年级', source: 'ai', original: '拍照录错题', file_id: null,
+        question_count: 1, ocr_status: 'done', confirm_status: 'confirmed',
+        created_at: nowIso
+      })
+      const qid = genId('q')
+      const qRow = {
+        id: qid, paper_id: pid, student_id: studentId, scope: 'user',
+        subject: subj, q_type: type, stem: stem,
+        options: JSON.stringify(options), answer: JSON.stringify(answer),
+        scoring_points: JSON.stringify(scoringPoints),
+        score: Number(qin.score) || (m.family === 'subjective' ? 10 : 2),
+        analysis: analysis, knowledge_tags: JSON.stringify(tags),
+        knowledge_points: JSON.stringify(kps),
+        original: '拍照录错题',
+        year: Number(qin.year) || 0, grade: grade, region: String(qin.region || ''), term: String(qin.term || ''),
+        confidence: Number(qin.confidence) || 0.9, need_confirm: false, confirmed: true,
+        created_at: nowIso
+      }
+      const insQ = await db.from('zx_questions').insert(qRow)
+      if (insQ && insQ.error) throw new Error('题目写入失败：' + (insQ.error.message || ''))
+      // 错题本建行：与 submitAnswer 答错新建行同口径
+      const errorType = tags.length > 1 ? 'concept' : 'knowledge'
+      const initDiff = (errorType === 'knowledge' || errorType === 'concept') ? 6 : 5
+      const wRow = {
+        id: genId('w'), student_id: studentId, question_id: qid,
+        error_type: errorType, error_type_source: 'auto',
+        knowledge_tags: JSON.stringify(tags),
+        wrong_count: 1, continuous_correct: 0, review_stage: 0,
+        stability: 1, difficulty: initDiff,
+        next_review_at: new Date(Date.now() + 86400000).toISOString(),
+        status: 'active', first_wrong_at: nowIso, last_wrong_at: nowIso
+      }
+      const insW = await db.from('zx_wrongbook').insert(wRow)
+      if (insW && insW.error) throw new Error('错题写入失败：' + (insW.error.message || ''))
+      await invalidateSourcesCache(db, studentId)
+      return respond(event, {
+        code: 0, duplicated: false, questionId: qid, wrong: wRow,
+        question: {
+          id: qid, q_type: type, stem: stem, stem_images: [],
+          options: options, answer: answer, scoring_points: scoringPoints,
+          score: qRow.score, analysis: analysis, tags: tags, knowledge_points: kps,
+          subject: subj, original: '拍照录错题', year: qRow.year,
+          grade: grade, region: qRow.region, confidence: qRow.confidence
+        }
       })
     } catch (e) {
       return respond(event, { code: -1, message: e && e.message })

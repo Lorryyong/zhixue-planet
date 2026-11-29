@@ -192,9 +192,31 @@ exports.main = async (event) => {
     }
 
     // 2.2.0) 能量重置：从今天答题起算，清零能量/等级/连续天数/签到/账本（保留徽章）
+    // 【2026-11-29 守卫】这是一次性迁移动作，旧前端按手机本地标记触发；标记丢失（换设备/
+    // 清缓存/扫预览版）会误触发并清掉真实连续打卡记录（2026-11-28 晚实际发生）。
+    // 改为服务端按数据本身判断：已有真实历史（累计获得>0 或 有打卡日期或账本非空）一律
+    // 拒绝执行、原样返回当前快照；只有从未产生过数据的行才允许重置。
     if (action === 'resetEnergy') {
       const gm = await db.from('zx_gamification').select('*').eq('student_id', studentId).limit(1)
       const row = gm.data && gm.data[0]
+      if (row) {
+        const hasHistory = Number(row.total_earned || 0) > 0 ||
+          parseArr(row.checkin_dates).length > 0 ||
+          parseArr(row.energy_ledger).length > 0
+        if (hasHistory) {
+          return respond(event, {
+            code: 0, studentId, skipped: true,
+            gamification: {
+              energy: Number(row.energy || 0), level: Number(row.level || 1),
+              streak: Number(row.streak || 0),
+              checkinDates: parseArr(row.checkin_dates),
+              badges: parseArr(row.badges), energyLedger: parseArr(row.energy_ledger),
+              totalEarned: Number(row.total_earned || 0)
+            },
+            note: '已有真实打卡/能量历史，拒绝执行一次性重置（防本地标记丢失误触发）'
+          })
+        }
+      }
       const badges = row ? parseArr(row.badges) : []
       const patch = {
         energy: 0, level: 1, streak: 0,
