@@ -1,0 +1,142 @@
+.crop-page {
+  position: fixed;
+  left: 0; top: 0; right: 0; bottom: 0;
+  background: #0b0d16;
+  display: flex;
+  flex-direction: column;
+}
+
+.stage {
+  flex: 1;
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.crop-canvas {
+  position: absolute;
+  left: 0; top: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.loading-mask {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #cfd6f5;
+  font-size: 30rpx;
+  background: rgba(11, 13, 22, .7);
+}
+
+.tip-bar {
+  padding: 18rpx 32rpx 10rpx;
+  color: #e8ecff;
+  font-size: 26rpx;
+  line-height: 1.5;
+  background: #12162a;
+}
+
+.tip-line.sub {
+  color: #8b95c4;
+  font-size: 23rpx;
+  margin-top: 4rpx;
+}
+
+.actions {
+  display: flex;
+  gap: 20rpx;
+  padding: 16rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+  background: #12162a;
+}
+
+/* button 默认带 padding 且文本节点非 flex 容器，line-height 居中在部分机型会偏上；
+   用 flex 让文字在按钮内水平+垂直都真正居中，并 active 时给轻微反馈 */
+.btn {
+  flex: 1;
+  height: 88rpx;
+  min-height: 88rpx;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.2;
+  border-radius: 18rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  border: none;
+}
+.btn::after { border: none; }
+
+.btn.ghost {
+  background: #232a45;
+  color: #cfd6f5;
+}
+
+.btn.primary {
+  background: #22c55e;
+  color: #fff;
+}
+
+.btn.primary[disabled] {
+  opacity: .55;
+}
+
+/* 多题批量录入进度条 */
+.progress-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12rpx 32rpx;
+  background: #1b2140;
+  color: #cfd6f5;
+  font-size: 25rpx;
+}
+.progress-bar .prog-title { color: #e8ecff; font-weight: 600; }
+.progress-bar .prog-sub { color: #8b95c4; font-size: 23rpx; }
+
+/* AI 处理等待提示框（点击「完成裁剪」后弹出，提示用户等待 AI 处理） */
+.ai-mask {
+  position: fixed;
+  left: 0; top: 0; right: 0; bottom: 0;
+  z-index: 200;
+  background: rgba(6, 8, 18, .78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ai-dialog {
+  width: 560rpx;
+  padding: 48rpx 40rpx 40rpx;
+  background: #1a2038;
+  border-radius: 28rpx;
+  box-shadow: 0 16rpx 60rpx rgba(0, 0, 0, .45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.ai-spinner {
+  width: 72rpx;
+  height: 72rpx;
+  border: 8rpx solid #2b3358;
+  border-top-color: #22c55e;
+  border-radius: 50%;
+  animation: ai-spin .9s linear infinite;
+}
+@keyframes ai-spin { to { transform: rotate(360deg); } }
+.ai-title {
+  margin-top: 30rpx;
+  color: #fff;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+.ai-desc {
+  margin-top: 14rpx;
+  color: #9aa3c8;
+  font-size: 24rpx;
+  line-height: 1.6;
+  text-align: center;
+}

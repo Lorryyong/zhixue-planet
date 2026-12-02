@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>拾星手账 — 品牌视觉与初中分科 UX 设计规范</title>
+  <style>
+    :root {
+      --paper-bg: #FAF7F2;
+      --paper-warm: #F3EFE6;
+      --card-bg: #FFFFFF;
+      --ink-navy: #1E293B;
+      --ink-secondary: #475569;
+      --ink-sub: #64748B;
+      --ink-light: #94A3B8;
+      --star-gold: #F59E0B;
+      --star-light: #FBBF24;
+      --star-amber: #D97706;
+      --star-soft: #FEF3C7;
+      --emerald: #10B981;
+      --emerald-soft: #D1FAE5;
+      --terracotta: #EA580C;
+      --terracotta-soft: #FFEDD5;
+      --line-border: #E6E0D4;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      background-color: var(--paper-bg);
+      color: var(--ink-navy);
+      line-height: 1.65;
+      background-image:
+        radial-gradient(rgba(30, 41, 59, 0.035) 1px, transparent 0),
+        radial-gradient(rgba(245, 158, 11, 0.04) 1px, transparent 0);
+      background-size: 24px 24px;
+      background-position: 0 0, 12px 12px;
+      overflow-x: hidden;
+    }
+
+    /* 顶部导览栏 */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(250, 247, 242, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line-border);
+      padding: 14px 24px;
+    }
+
+    .header-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: 0.4px;
+    }
+
+    .header-nav {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-sub);
+    }
+
+    .header-nav a {
+      text-decoration: none;
+      color: inherit;
+      transition: color 0.2s ease;
+    }
+
+    .header-nav a:hover {
+      color: var(--star-amber);
+    }
+
+    /* 主容器 */
+    .wrapper {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 36px 20px 84px;
+      display: grid;
+      grid-template-columns: 1.15fr 400px;
+      gap: 44px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .wrapper {
+        grid-template-columns: 1fr;
+        gap: 32px;
+      }
+    }
+
+    /* 左侧规范卡片 */
+    .spec-card {
+      background: var(--card-bg);
+      border: 1px solid var(--line-border);
+      border-radius: 20px;
+      padding: 26px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 28px -8px rgba(30, 41, 59, 0.05);
+      position: relative;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--star-amber);
+      background: var(--star-soft);
+      padding: 3px 11px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h2 {
+      font-size: 21px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      color: var(--ink-navy);
+    }
+
+    .lead {
+      font-size: 14px;
+      color: var(--ink-sub);
+      margin-bottom: 18px;
+    }
+
+    /* Logo 舞台（四种形态切换） */
+    .logo-canvas {
+      border: 1px dashed var(--line-border);
+      border-radius: 16px;
+      min-height: 210px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 26px;
+      transition: all 0.25s ease;
+    }
+
+    .logo-canvas.grid-bg {
+      background-color: var(--paper-bg);
+      background-image:
+        linear-gradient(to right, rgba(30, 41, 59, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 41, 59, 0.05) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+
+    .logo-canvas.pure-white {
+      background: #FFFFFF;
+      border-style: solid;
+      border-color: #E2E8F0;
+    }
+
+    .logo-canvas.deep-navy {
+      background: #1E293B;
+      border-color: #334155;
+      color: #FAF7F2;
+    }
+
+    .logo-canvas.warm-stamp {
+      background: #F3EFE6;
+      border-style: dashed;
+      border-color: rgba(30, 41, 59, 0.35);
+    }
+
+    .logo-mode-note {
+      margin-top: 12px;
+      font-size: 11px;
+      color: var(--ink-sub);
+    }
+
+    .logo-canvas.deep-navy .logo-mode-note {
+      color: #CBD5E1;
+    }
+
+    .mode-bar {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    .mode-pill {
+      padding: 6px 13px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--line-border);
+      background: #FFFFFF;
+      color: var(--ink-sub);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .mode-pill.active {
+      background: var(--ink-navy);
+      color: #FFFFFF;
+      border-color: var(--ink-navy);
+    }
+
+    /* 色彩卡片 */
+    .color-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+      gap: 12px;
+    }
+
+    .color-chip {
+      border: 1px solid var(--line-border);
+      border-radius: 12px;
+      overflow: hidden;
+      cursor: pointer;
+      background: #FFFFFF;
+      text-align: left;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .color-chip:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(30, 41, 59, 0.06);
+    }
+
+    .chip-fill {
+      height: 52px;
+      width: 100%;
+    }
+
+    .chip-meta {
+      padding: 9px 11px;
+    }
+
+    .chip-title {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .chip-code {
+      font-size: 12px;
+      color: var(--ink-sub);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* 手账组件与初中分科规范展示 */
+    .component-showcase {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 600px) {
+      .component-showcase {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .mini-box {
+      background: var(--paper-bg);
+      border: 1px solid var(--line-border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    .mini-box-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .subject-dot-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .subj-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #FFFFFF;
+      border: 1px solid var(--line-border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    .subj-tag:hover {
+      transform: translateY(-1px);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .stamp-badge {
+      display: inline-block;
+      border: 1.5px dashed var(--star-amber);
+      color: var(--star-amber);
+      padding: 2px 9px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      transform: rotate(-2deg);
+      white-space: nowrap;
+    }
+
+    /* 右侧第一稿经典手机原型 */
+    .phone-wrap {
+      position: sticky;
+      top: 80px;
+    }
+
+    @media (max-width: 980px) {
+      .phone-wrap {
+        position: static;
+      }
+    }
+
+    .phone-shell {
+      width: 100%;
+      max-width: 390px;
+      height: 790px;
+      margin: 0 auto;
+      background: var(--paper-bg);
+      border: 10px solid var(--ink-navy);
+      border-radius: 44px;
+      box-shadow: 0 24px 48px -12px rgba(30, 41, 59, 0.22);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 左侧手账装订孔装饰 */
+    .binder-holes {
+      position: absolute;
+      left: 8px;
+      top: 112px;
+      bottom: 88px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 5;
+      opacity: 0.48;
+    }
+
+    .hole {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #D6CEBE;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
+    }
+
+    .phone-top {
+      padding: 14px 18px 10px 22px;
+      border-bottom: 1px dashed var(--line-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--paper-bg);
+      flex-shrink: 0;
+    }
+
+    .phone-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 15px 16px 20px 22px;
+      scrollbar-width: none;
+    }
+
+    .phone-body::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* 手账折角卡片 */
+    .note-card {
+      background: #FFFFFF;
+      border: 1px solid var(--line-border);
+      border-radius: 16px;
+      padding: 15px;
+      margin-bottom: 13px;
+      position: relative;
+      box-shadow: 0 2px 8px rgba(30, 41, 59, 0.03);
+    }
+
+    .note-card.corner::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 16px;
+      height: 16px;
+      background: linear-gradient(225deg, var(--paper-bg) 50%, #E6E0D4 50%);
+      border-bottom-left-radius: 5px;
+    }
+
+    /* 学科筛选胶囊条 */
+    .subj-scroll {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      margin-bottom: 12px;
+      scrollbar-width: none;
+    }
+
+    .subj-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .subj-pill {
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: #FFFFFF;
+      border: 1px solid var(--line-border);
+      color: var(--ink-sub);
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+
+    .subj-pill.active {
+      background: var(--ink-navy);
+      color: #FFFFFF;
+      border-color: var(--ink-navy);
+      font-weight: 600;
+    }
+
+    /* 星轨进度 */
+    .star-track {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--paper-warm);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-top: 10px;
+    }
+
+    .star-node {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 11px;
+      color: var(--ink-sub);
+    }
+
+    .star-circle {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 1px solid var(--line-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      color: var(--ink-light);
+      transition: all 0.25s ease;
+    }
+
+    .star-circle.lit {
+      background: var(--star-gold);
+      border-color: var(--star-amber);
+      color: #FFFFFF;
+      box-shadow: 0 3px 10px rgba(245, 158, 11, 0.35);
+    }
+
+    .action-btn {
+      width: 100%;
+      padding: 10px;
+      border-radius: 11px;
+      border: none;
+      background: var(--ink-navy);
+      color: #FAF7F2;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 10px;
+      transition: background 0.2s ease, transform 0.12s ease;
+    }
+
+    .action-btn:hover {
+      background: #2D3D54;
+    }
+
+    .action-btn:active {
+      transform: scale(0.99);
+    }
+
+    .action-btn.gold {
+      background: var(--star-gold);
+      color: var(--ink-navy);
+    }
+
+    .action-btn.gold:hover {
+      background: var(--star-light);
+    }
+
+    /* 底部三屏切换 */
+    .phone-bottom {
+      height: 62px;
+      background: #FFFFFF;
+      border-top: 1px solid var(--line-border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 6px 8px;
+      flex-shrink: 0;
+    }
+
+    .nav-tab {
+      border: none;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 11px;
+      color: var(--ink-light);
+      cursor: pointer;
+      border-radius: 10px;
+    }
+
+    .nav-tab.active {
+      color: var(--ink-navy);
+      font-weight: 700;
+      background: var(--paper-bg);
+    }
+
+    .screen-pane {
+      display: none;
+    }
+
+    .screen-pane.active {
+      display: block;
+    }
+
+    /* 拍照框选与纠偏交互 */
+    .scan-frame-box {
+      border: 1.5px dashed #F59E0B;
+      border-radius: 12px;
+      padding: 13px;
+      background: rgba(255, 255, 255, 0.06);
+      font-size: 12px;
+      line-height: 1.65;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .scan-frame-box.corrected {
+      border-style: solid;
+      border-color: #10B981;
+      background: rgba(16, 185, 129, 0.14);
+    }
+
+    /* 轻提示 Toast */
+    .toast-tip {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      background: var(--ink-navy);
+      color: #FAF7F2;
+      padding: 9px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 99;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.2);
+    }
+
+    .toast-tip.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 顶部导航 -->
+  <header>
+    <div class="header-inner">
+      <div class="header-brand">
+        <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect x="3" y="3" width="26" height="26" rx="7" fill="#FAF7F2" stroke="#1E293B" stroke-width="2"/>
+          <path d="M19 3H24C26.7614 3 29 5.23858 29 8V13L19 3Z" fill="#F59E0B"/>
+          <path d="M15 11L16.4 14.6L20 16L16.4 17.4L15 21L13.6 17.4L10 16L13.6 14.6L15 11Z" fill="#F59E0B"/>
+        </svg>
+        <span>拾星手账 · 品牌视觉与初中分科 UX 规范</span>
+      </div>
+      <nav class="header-nav">
+        <a href="#logo">01 品牌标识</a>
+        <a href="#palette">02 色彩与分科色标</a>
+        <a href="#components">03 初中分科 UX 规则</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrapper">
+    <!-- 左侧：第一稿核心设计规范 + 初中分科增补 -->
+    <div>
+      <!-- 01 Logo 规范 -->
+      <section id="logo" class="spec-card">
+        <span class="eyebrow">01 · 核心图形与手账质感</span>
+        <h2>纸角折光星芒 Logo</h2>
+        <p class="lead">将静态试卷的一角轻轻掀起，透出代表“AI 提炼与每日摘星”的暖金色星光。兼顾手账温度与初中生喜欢的利落秩序感。</p>
+
+        <div id="logoStage" class="logo-canvas grid-bg">
+          <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap; justify-content:center;">
+            <svg width="70" height="70" viewBox="0 0 72 72" fill="none" aria-label="拾星手账主标">
+              <rect id="lgFrame" x="6" y="6" width="60" height="60" rx="16" fill="#FAF7F2" stroke="#1E293B" stroke-width="3"/>
+              <circle cx="14" cy="24" r="2.2" fill="#CBD5E1"/>
+              <circle cx="14" cy="36" r="2.2" fill="#CBD5E1"/>
+              <circle cx="14" cy="48" r="2.2" fill="#CBD5E1"/>
+              <path d="M44 6H54C60.6274 6 66 11.3726 66 18V28L44 6Z" fill="#F59E0B"/>
+              <path id="lgFold" d="M44 6V22C44 25.3137 46.6863 28 50 28H66L44 6Z" fill="#FDE68A" stroke="#1E293B" stroke-width="2.5" stroke-linejoin="round"/>
+              <path id="lgStar" d="M34 25L37.2 33.8L46 37L37.2 40.2L34 49L30.8 40.2L22 37L30.8 33.8L34 25Z" fill="#F59E0B" stroke="#1E293B" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+            <div>
+              <div style="font-size:27px; font-weight:800; letter-spacing:2px;">拾星手账</div>
+              <div style="font-size:12px; opacity:0.75; margin-top:2px;">把孩子的试卷，变成会成长的专属练习册</div>
+            </div>
+          </div>
+          <div id="logoModeNote" class="logo-mode-note">当前形态：标准网格模式 · 适配视觉规范与图标栅格</div>
+        </div>
+
+        <div class="mode-bar" role="group" aria-label="Logo 形态切换">
+          <button type="button" class="mode-pill active" onclick="switchLogo('grid-bg', '标准网格模式 · 适配视觉规范与图标栅格', this)">标准网格模式</button>
+          <button type="button" class="mode-pill" onclick="switchLogo('pure-white', '纯净白底 · 适配应用商店与分享海报', this)">纯净白底</button>
+          <button type="button" class="mode-pill" onclick="switchLogo('deep-navy', '深海靛蓝 · 适配深色护眼与夜间模式', this)">深海靛蓝</button>
+          <button type="button" class="mode-pill" onclick="switchLogo('warm-stamp', '手账印章 · 适配打印练习册页眉与打卡盖章', this)">手账印章</button>
+        </div>
+      </section>
+
+      <!-- 02 色彩系统 -->
+      <section id="palette" class="spec-card">
+        <span class="eyebrow">02 · 低视觉疲劳纸感色彩</span>
+        <h2>主色系统与初中轻量化分科色标</h2>
+        <p class="lead">保持宣纸米白与深海靛蓝的全局宁静阅读感，初中 7~9 门学科仅使用极低饱和度的细圆点与微标签区分，绝不破坏手账纯度（点击色卡可复制色值）。</p>
+
+        <div class="color-row" style="margin-bottom:18px;">
+          <button type="button" class="color-chip" onclick="copyColor('#FAF7F2', '宣纸手账底')">
+            <div class="chip-fill" style="background:#FAF7F2; border-bottom:1px solid #E6E0D4;"></div>
+            <div class="chip-meta"><div class="chip-title">宣纸手账底</div><div class="chip-code">#FAF7F2</div></div>
+          </button>
+          <button type="button" class="color-chip" onclick="copyColor('#1E293B', '深海靛蓝墨')">
+            <div class="chip-fill" style="background:#1E293B;"></div>
+            <div class="chip-meta"><div class="chip-title">深海靛蓝墨</div><div class="chip-code">#1E293B</div></div>
+          </button>
+          <button type="button" class="color-chip" onclick="copyColor('#F59E0B', '暖金星光主色')">
+            <div class="chip-fill" style="background:#F59E0B;"></div>
+            <div class="chip-meta"><div class="chip-title">暖金星光主色</div><div class="chip-code">#F59E0B</div></div>
+          </button>
+          <button type="button" class="color-chip" onclick="copyColor('#10B981', '翡翠已点亮')">
+            <div class="chip-fill" style="background:#10B981;"></div>
+            <div class="chip-meta"><div class="chip-title">翡翠已点亮</div><div class="chip-code">#10B981</div></div>
+          </button>
+          <button type="button" class="color-chip" onclick="copyColor('#EA580C', '陶土遗忘提醒')">
+            <div class="chip-fill" style="background:#EA580C;"></div>
+            <div class="chip-meta"><div class="chip-title">陶土遗忘提醒</div><div class="chip-code">#EA580C</div></div>
+          </button>
+        </div>
+
+        <div class="mini-box">
+          <div class="mini-box-title">
+            <span>初中全科轻量化标签规范（细圆点识别 · 点击复制色值）</span>
+            <span style="font-size:11px; color:var(--ink-sub); font-weight:400;">初一 / 初二 / 初三</span>
+          </div>
+          <div class="subject-dot-list">
+            <span class="subj-tag" onclick="copyColor('#D97706', '数学标识色')"><span class="dot" style="background:#D97706;"></span>数学 · 模型推演</span>
+            <span class="subj-tag" onclick="copyColor('#059669', '英语标识色')"><span class="dot" style="background:#059669;"></span>英语 · 语境词汇</span>
+            <span class="subj-tag" onclick="copyColor('#3B82F6', '语文标识色')"><span class="dot" style="background:#3B82F6;"></span>语文 · 阅读文言</span>
+            <span class="subj-tag" onclick="copyColor('#0891B2', '物理标识色')"><span class="dot" style="background:#0891B2;"></span>物理 · 实验力学</span>
+            <span class="subj-tag" onclick="copyColor('#6366F1', '化学标识色')"><span class="dot" style="background:#6366F1;"></span>化学 · 方程推断</span>
+            <span class="subj-tag" onclick="copyColor('#EA580C', '道法/历史标识色')"><span class="dot" style="background:#EA580C;"></span>道法 / 历史</span>
+            <span class="subj-tag" onclick="copyColor('#65A30D', '生物/地理标识色')"><span class="dot" style="background:#65A30D;"></span>生物 / 地理</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 03 初中生与分科 UX 规范 -->
+      <section id="components" class="spec-card">
+        <span class="eyebrow">03 · 初中分科错题管理 UX</span>
+        <h2>低密度手账组件与分科解析机制</h2>
+        <p class="lead">针对初中生自主学习心理，去除低幼贴纸与压迫感红警，以“同伴化微文案 + 分科定制解析结构”降低重刷阻力。</p>
+
+        <div class="component-showcase">
+          <div class="mini-box">
+            <div class="mini-box-title">
+              <span>三阶星级掌握度</span>
+              <span class="stamp-badge">摘星印章</span>
+            </div>
+            <div style="font-size:12px; color:var(--ink-sub); line-height:1.85;">
+              <div>☆ <strong>初识（待重刷）</strong>：刚录入或遗忘曲线到期</div>
+              <div>★ <strong>巩固中（1~2 星）</strong>：答对 1 次，待间隔复测</div>
+              <div>✦ <strong>已点亮（3 星）</strong>：连续 2 次准确作答，正式入星库</div>
+            </div>
+          </div>
+
+          <div class="mini-box">
+            <div class="mini-box-title">
+              <span>分科定制解析结构</span>
+              <span style="font-size:11px; color:var(--star-amber); font-weight:600;">按需折叠展开</span>
+            </div>
+            <div style="font-size:12px; color:var(--ink-sub); line-height:1.85;">
+              <div>· <strong>数理化</strong>：【卡壳一步】→【核心模型】→【同类变式】</div>
+              <div>· <strong>语英</strong>：【错因归类】→【语境线索】→【高频词句本】</div>
+              <div>· <strong>史政地生</strong>：【教材单元】→【遮挡关键结论背诵】</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 右侧：第一稿经典手机原型（融入初中分科交互） -->
+    <div class="phone-wrap">
+      <div class="phone-shell">
+        <!-- 左侧装订孔细节 -->
+        <div class="binder-holes" aria-hidden="true">
+          <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+          <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+          <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+        </div>
+
+        <!-- 顶部栏 -->
+        <div class="phone-top">
+          <div>
+            <div style="font-size:15px; font-weight:800;" id="screenTitle">今日摘星台</div>
+            <div style="font-size:11px; color:var(--ink-sub);" id="screenSub">初二上学期 · 周三手账</div>
+          </div>
+          <select id="gradeSelect" aria-label="切换初中年级" onchange="changeGrade(this.value)" style="font-size:11px; padding:5px 8px; border-radius:8px; border:1px solid var(--line-border); background:#FFFFFF; color:var(--ink-navy); font-weight:600; cursor:pointer;">
+            <option value="初一">初一（7科）</option>
+            <option value="初二" selected>初二（8科）</option>
+            <option value="初三">初三（中考7科）</option>
+          </select>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="phone-body">
+
+          <!-- 视图 1：今日摘星台 -->
+          <div id="pane-today" class="screen-pane active">
+            <div class="note-card corner">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:13px; font-weight:700;">今日待摘星（<span id="remainingStarCount">2</span>/3 颗）</span>
+                <span class="stamp-badge">12月2日</span>
+              </div>
+              <div class="star-track">
+                <div class="star-node">
+                  <div class="star-circle lit" id="star1">★</div>
+                  <span>数学</span>
+                </div>
+                <div class="star-node">
+                  <div class="star-circle" id="star2">☆</div>
+                  <span>英语</span>
+                </div>
+                <div class="star-node">
+                  <div class="star-circle" id="star3">☆</div>
+                  <span>物理</span>
+                </div>
+                <div style="font-size:11px; color:var(--ink-sub); text-align:right;">
+                  本周连星<br><strong style="color:var(--ink-navy); font-size:14px;" id="streakDays">12 天</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- 智能混合组卷卡 -->
+            <div class="note-card">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <span style="font-size:11px; color:var(--terracotta); background:var(--terracotta-soft); padding:2px 8px; border-radius:999px; font-weight:600;">遗忘曲线 · 第 3 天巩固</span>
+                <span style="font-size:11px; color:var(--ink-sub);">约 6 分钟</span>
+              </div>
+              <div style="font-size:15px; font-weight:800; margin-bottom:4px;">晚自习轻量重刷包（5 题）</div>
+              <div style="font-size:12px; color:var(--ink-sub); margin-bottom:8px;" id="bundleSubjectsText">
+                包含：<span style="color:var(--ink-navy); font-weight:600;">英语(2) · 物理(2) · 数学(1)</span>
+              </div>
+              <button type="button" class="action-btn gold" id="todayActionBtn" onclick="lightTodayStars()">✦ 完成重刷并点亮今日星星</button>
+            </div>
+
+            <!-- 各科掌握度快览 -->
+            <div class="note-card">
+              <div style="font-size:13px; font-weight:700; margin-bottom:10px;">分科错题星库概览</div>
+              <div style="display:flex; flex-direction:column; gap:8px; font-size:12px;">
+                <div style="display:flex; justify-content:space-between;">
+                  <span><span class="dot" style="display:inline-block; background:#D97706; margin-right:6px;"></span>数学（几何全等/函数）</span>
+                  <span style="color:var(--ink-sub);">待重刷 6 · 已点亮 18</span>
+                </div>
+                <div style="display:flex; justify-content:space-between;">
+                  <span><span class="dot" style="display:inline-block; background:#059669; margin-right:6px;"></span>英语（完形词汇/时态）</span>
+                  <span style="color:var(--ink-sub);">待重刷 5 · 已点亮 22</span>
+                </div>
+                <div style="display:flex; justify-content:space-between;">
+                  <span><span class="dot" style="display:inline-block; background:#0891B2; margin-right:6px;"></span>物理（光学作图/密度）</span>
+                  <span style="color:var(--ink-sub);">待重刷 4 · 已点亮 9</span>
+                </div>
+                <div style="display:flex; justify-content:space-between;">
+                  <span><span class="dot" style="display:inline-block; background:#6366F1; margin-right:6px;"></span>化学（化学式/守恒）</span>
+                  <span style="color:var(--ink-sub);">待重刷 3 · 已点亮 7</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 视图 2：分科错题本 -->
+          <div id="pane-notebook" class="screen-pane">
+            <!-- 学科轻量胶囊筛选 -->
+            <div class="subj-scroll" id="subjectFilterBar">
+              <button type="button" class="subj-pill active" onclick="filterSubject('all', this)">全部 (18)</button>
+              <button type="button" class="subj-pill" onclick="filterSubject('math', this)"><span class="dot" style="background:#D97706;"></span>数学 (6)</button>
+              <button type="button" class="subj-pill" onclick="filterSubject('english', this)"><span class="dot" style="background:#059669;"></span>英语 (5)</button>
+              <button type="button" class="subj-pill" onclick="filterSubject('physics', this)"><span class="dot" style="background:#0891B2;"></span>物理 (4)</button>
+              <button type="button" class="subj-pill" onclick="filterSubject('chemistry', this)"><span class="dot" style="background:#6366F1;"></span>化学 (3)</button>
+            </div>
+
+            <!-- 数学错题手账卡 -->
+            <div class="note-card corner mistake-item" data-subj="math">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px;">
+                  <span class="dot" style="background:#D97706;"></span>数学 · 全等三角形辅助线
+                </span>
+                <span style="font-size:11px; color:var(--star-amber); font-weight:700;">★☆☆ 巩固中</span>
+              </div>
+              <div style="font-size:13px; line-height:1.55; margin-bottom:10px;">
+                如图，在 △ABC 中，AD 是 BC 边上的中线，AB = 5，AC = 3，求中线 AD 的取值范围。
+              </div>
+              <button type="button" onclick="toggleDetail('detail-math', this)" style="width:100%; background:var(--paper-bg); border:1px solid var(--line-border); border-radius:8px; padding:6px; font-size:12px; color:var(--ink-navy); cursor:pointer;">
+                查看分科解析（卡壳一步 / 核心模型）▾
+              </button>
+              <div id="detail-math" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line-border); font-size:12px; color:var(--ink-sub); line-height:1.7;">
+                <div><strong style="color:var(--ink-navy);">【卡壳一步】</strong>未将中线延长一倍构造全等三角形，导致已知两边无法集中到同一三角形中。</div>
+                <div><strong style="color:var(--ink-navy);">【核心模型】</strong>倍长中线模型：延长 AD 至 E 使 DE=AD，得 △ADC ≌ △EDB，故 2 &lt; 2AD &lt; 8，即 1 &lt; AD &lt; 4。</div>
+              </div>
+            </div>
+
+            <!-- 英语错题手账卡 -->
+            <div class="note-card mistake-item" data-subj="english">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px;">
+                  <span class="dot" style="background:#059669;"></span>英语 · 语境动词辨析
+                </span>
+                <span style="font-size:11px; color:var(--terracotta); font-weight:700;">☆☆☆ 待重刷</span>
+              </div>
+              <div style="font-size:13px; line-height:1.55; margin-bottom:10px;">
+                — Could you tell me how to _____ the new machine?<br>
+                — Sure. Just press the green button first.
+              </div>
+              <button type="button" onclick="toggleDetail('detail-eng', this)" style="width:100%; background:var(--paper-bg); border:1px solid var(--line-border); border-radius:8px; padding:6px; font-size:12px; color:var(--ink-navy); cursor:pointer;">
+                查看分科解析（错因归类 / 语境线索）▾
+              </button>
+              <div id="detail-eng" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line-border); font-size:12px; color:var(--ink-sub); line-height:1.7;">
+                <div><strong style="color:var(--ink-navy);">【错因归类】</strong>忽略后文操作语境（误选 invent 发明）。</div>
+                <div><strong style="color:var(--ink-navy);">【语境线索】</strong>由答句 press the green button 可知此处指“操作机器”，应填 <strong>operate</strong>。</div>
+              </div>
+            </div>
+
+            <!-- 物理错题手账卡 -->
+            <div class="note-card mistake-item" data-subj="physics">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px;">
+                  <span class="dot" style="background:#0891B2;"></span>物理 · 凸透镜成像规律
+                </span>
+                <span style="font-size:11px; color:var(--emerald); font-weight:700;">✦✦✦ 已点亮</span>
+              </div>
+              <div style="font-size:13px; line-height:1.55; margin-bottom:8px;">
+                当物距 u = 15cm 时，光屏上得到倒立、放大的实像，则该凸透镜的焦距 f 满足的条件是？
+              </div>
+              <div style="font-size:12px; color:#065F46; background:var(--emerald-soft); padding:6px 10px; border-radius:8px; font-weight:600;">
+                核心结论：f &lt; 15cm &lt; 2f，解得 7.5cm &lt; f &lt; 15cm
+              </div>
+            </div>
+
+            <!-- 化学错题手账卡 -->
+            <div class="note-card mistake-item" data-subj="chemistry">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px;">
+                  <span class="dot" style="background:#6366F1;"></span>化学 · 质量守恒定律
+                </span>
+                <span style="font-size:11px; color:var(--star-amber); font-weight:700;">★☆☆ 巩固中</span>
+              </div>
+              <div style="font-size:13px; line-height:1.55; margin-bottom:10px;">
+                某纯净物在氧气中完全燃烧生成二氧化碳和水，则该纯净物中一定含有碳、氢元素，可能含有？
+              </div>
+              <button type="button" onclick="toggleDetail('detail-chem', this)" style="width:100%; background:var(--paper-bg); border:1px solid var(--line-border); border-radius:8px; padding:6px; font-size:12px; color:var(--ink-navy); cursor:pointer;">
+                查看分科解析（卡壳一步 / 核心模型）▾
+              </button>
+              <div id="detail-chem" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line-border); font-size:12px; color:var(--ink-sub); line-height:1.7;">
+                <div><strong style="color:var(--ink-navy);">【卡壳一步】</strong>生成物中的氧元素可能来自参加反应的氧气，不能直接断定原物质含氧。</div>
+                <div><strong style="color:var(--ink-navy);">【核心模型】</strong>元素守恒法：一定含 C、H，<strong>可能含 O</strong> 元素。</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 视图 3：AI 拍照录题 -->
+          <div id="pane-scan" class="screen-pane">
+            <div class="note-card" style="background:var(--ink-navy); color:#FAF7F2;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span style="font-size:12px; color:#FBBF24; font-weight:700;">AI 试卷自动切题框选</span>
+                <span style="font-size:11px; opacity:0.85;" id="scanSubjBadge">已自动识别：初二物理</span>
+              </div>
+              <div id="scanBox" class="scan-frame-box" onclick="toggleScanFix()">
+                <div style="color:#FDE68A; font-size:11px; margin-bottom:4px;" id="scanBoxLabel">[ 框选区 #1 · 已抹除手写红叉笔迹 · 点击纠偏 ]</div>
+                第 14 题：某同学用天平测量石块质量时，误将石块放在右盘，砝码放在左盘……
+                <div style="margin-top:6px; font-size:11px; color:#E2E8F0;" id="scanAnswerStatus">
+                  手写识别：误算为“m石 = m码 + m游”（待核对游码读数）
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; margin-top:12px;">
+                <button type="button" class="action-btn" style="background:rgba(255,255,255,0.14); margin-top:0;" onclick="toggleScanFix()">框选纠偏</button>
+                <button type="button" class="action-btn gold" style="margin-top:0;" onclick="saveScanToMistakes()">确认入星库</button>
+              </div>
+            </div>
+
+            <div class="note-card">
+              <div style="font-size:13px; font-weight:700; margin-bottom:6px;">支持多源试卷导入</div>
+              <div style="font-size:12px; color:var(--ink-sub); line-height:1.7;">
+                支持整页月考/期中试卷拍照、PDF 电子卷自动拆题，AI 自动匹配初中学科与对应章节知识点，减少手动抄题耗时。
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- 底部三栏导航 -->
+        <div class="phone-bottom" role="tablist" aria-label="手机原型视图切换">
+          <button type="button" class="nav-tab active" onclick="switchScreen('today', '今日摘星台', this)">
+            <span style="font-size:16px;">✦</span>
+            <span>今日摘星</span>
+          </button>
+          <button type="button" class="nav-tab" onclick="switchScreen('notebook', '分科错题本', this)">
+            <span style="font-size:16px;">▤</span>
+            <span>分科错题</span>
+          </button>
+          <button type="button" class="nav-tab" onclick="switchScreen('scan', '拍照录试卷', this)">
+            <span style="font-size:16px;">⊡</span>
+            <span>拍题入库</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="toastTip" class="toast-tip" role="status" aria-live="polite">提示</div>
+
+  <script>
+    let toastTimer = null;
+    let starsLitCount = 1;
+    let scanFixed = false;
+
+    function showMessage(text) {
+      const el = document.getElementById('toastTip');
+      if (!el) return;
+      el.textContent = text;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('show');
+      }, 2200);
+    }
+
+    function switchLogo(cls, noteText, btn) {
+      const stage = document.getElementById('logoStage');
+      const note = document.getElementById('logoModeNote');
+      const frame = document.getElementById('lgFrame');
+      const fold = document.getElementById('lgFold');
+      const star = document.getElementById('lgStar');
+
+      stage.className = 'logo-canvas ' + cls;
+      note.textContent = '当前形态：' + noteText;
+
+      document.querySelectorAll('.mode-pill').forEach(p => p.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+
+      const isDark = cls === 'deep-navy';
+      const isStamp = cls === 'warm-stamp';
+      const strokeColor = isDark ? '#FAF7F2' : '#1E293B';
+
+      frame.setAttribute('fill', isDark ? '#1E293B' : '#FAF7F2');
+      frame.setAttribute('stroke', strokeColor);
+      fold.setAttribute('fill', isStamp ? '#1E293B' : '#FDE68A');
+      fold.setAttribute('stroke', strokeColor);
+      star.setAttribute('fill', isStamp ? '#1E293B' : '#F59E0B');
+      star.setAttribute('stroke', strokeColor);
+    }
+
+    function copyColor(hex, label) {
+      try {
+        const tempInput = document.createElement('input');
+        tempInput.value = hex;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+      } catch (e) {
+        // 忽略剪贴板受限异常，仍展示色值提示
+      }
+      showMessage(`已复制 ${label}：${hex}`);
+    }
+
+    function switchScreen(key, title, el) {
+      document.querySelectorAll('.screen-pane').forEach(p => p.classList.remove('active'));
+      const targetPane = document.getElementById('pane-' + key);
+      if (targetPane) targetPane.classList.add('active');
+
+      document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+      if (el) el.classList.add('active');
+
+      document.getElementById('screenTitle').textContent = title;
+    }
+
+    function changeGrade(grade) {
+      const subEl = document.getElementById('screenSub');
+      const bundleEl = document.getElementById('bundleSubjectsText');
+      const scanBadge = document.getElementById('scanSubjBadge');
+
+      if (grade === '初一') {
+        subEl.textContent = '初一上学期 · 周三手账';
+        bundleEl.innerHTML = '包含：<span style="color:var(--ink-navy); font-weight:600;">数学(2) · 英语(2) · 历史/道法(1)</span>';
+        scanBadge.textContent = '已自动识别：初一数学';
+      } else if (grade === '初三') {
+        subEl.textContent = '初三总复习 · 周三手账';
+        bundleEl.innerHTML = '包含：<span style="color:var(--ink-navy); font-weight:600;">物理(2) · 化学(2) · 数学(1)</span>';
+        scanBadge.textContent = '已自动识别：初三化学';
+      } else {
+        subEl.textContent = '初二上学期 · 周三手账';
+        bundleEl.innerHTML = '包含：<span style="color:var(--ink-navy); font-weight:600;">英语(2) · 物理(2) · 数学(1)</span>';
+        scanBadge.textContent = '已自动识别：初二物理';
+      }
+      showMessage(`已切换至${grade}分科视图`);
+    }
+
+    function lightTodayStars() {
+      const s2 = document.getElementById('star2');
+      const s3 = document.getElementById('star3');
+      const rem = document.getElementById('remainingStarCount');
+      const streak = document.getElementById('streakDays');
+      const btn = document.getElementById('todayActionBtn');
+
+      if (starsLitCount < 3) {
+        s2.textContent = '★';
+        s2.classList.add('lit');
+        s3.textContent = '★';
+        s3.classList.add('lit');
+        starsLitCount = 3;
+        rem.textContent = '0';
+        streak.textContent = '13 天';
+        btn.textContent = '★ 今日 3 颗星已全部点亮（点击重置）';
+        showMessage('✦ 恭喜完成今日重刷，今日星光已点亮');
+      } else {
+        s2.textContent = '☆';
+        s2.classList.remove('lit');
+        s3.textContent = '☆';
+        s3.classList.remove('lit');
+        starsLitCount = 1;
+        rem.textContent = '2';
+        streak.textContent = '12 天';
+        btn.textContent = '✦ 完成重刷并点亮今日星星';
+        showMessage('已重置今日摘星演示状态');
+      }
+    }
+
+    function filterSubject(subj, pill) {
+      document.querySelectorAll('#subjectFilterBar .subj-pill').forEach(p => p.classList.remove('active'));
+      if (pill) pill.classList.add('active');
+
+      document.querySelectorAll('.mistake-item').forEach(card => {
+        if (subj === 'all' || card.dataset.subj === subj) {
+          card.style.display = 'block';
+        } else {
+          card.style.display = 'none';
+        }
+      });
+    }
+
+    function toggleDetail(id, btn) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const isHidden = el.style.display === 'none';
+      el.style.display = isHidden ? 'block' : 'none';
+      if (btn) {
+        btn.textContent = isHidden ? '收起分科解析 ▴' : btn.textContent.replace('▴', '▾');
+      }
+    }
+
+    function toggleScanFix() {
+      const box = document.getElementById('scanBox');
+      const label = document.getElementById('scanBoxLabel');
+      const status = document.getElementById('scanAnswerStatus');
+      scanFixed = !scanFixed;
+
+      if (scanFixed) {
+        box.classList.add('corrected');
+        label.textContent = '[ 框选区 #1 · 已完成手写纠偏与边界校准 ]';
+        status.textContent = '已校准结论：左物右码时 m石 = m码 - m游（游码读数已确认）';
+        showMessage('已完成单题框选与识别纠偏');
+      } else {
+        box.classList.remove('corrected');
+        label.textContent = '[ 框选区 #1 · 已抹除手写红叉笔迹 · 点击纠偏 ]';
+        status.textContent = '手写识别：误算为“m石 = m码 + m游”（待核对游码读数）';
+      }
+    }
+
+    function saveScanToMistakes() {
+      showMessage('✦ 已收录进分科错题本，3 天后按遗忘曲线提醒重刷');
+    }
+  </script>
+</body>
+</html>

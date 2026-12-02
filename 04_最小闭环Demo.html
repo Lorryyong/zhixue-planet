@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>智学星球 · 最小闭环 Demo（可交互）</title>
+<title>拾星手账 · 最小闭环 Demo（可交互）</title>
 <style>
   :root{
     --bg:#eef1f8;--panel:#fff;--ink:#1f2540;--muted:#8992ab;
-    --brand:#5b6cf6;--brand2:#8a5cf6;--mint:#22c7a9;--amber:#ffb020;--red:#ff5c6c;--line:#ececf4;--soft:#f5f6fb;
+    --brand:#6C5CE7;--brand2:#8B5CF6;--mint:#22c7a9;--amber:#ffb020;--red:#ff5c6c;--line:#ececf4;--soft:#f5f6fb;
   }
   *{box-sizing:border-box;margin:0;padding:0;-webkit-font-smoothing:antialiased}
   body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);display:flex;min-height:100vh}
@@ -18,7 +18,7 @@
   .nav .group{font-size:10px;color:var(--muted);letter-spacing:1px;margin:14px 8px 6px;font-weight:700}
   .nav button{display:flex;align-items:center;gap:9px;width:100%;border:none;background:transparent;padding:10px 11px;border-radius:9px;font-size:13px;color:#4a5170;cursor:pointer;text-align:left;transition:.15s}
   .nav button:hover{background:var(--soft)}
-  .nav button.active{background:linear-gradient(90deg,#eef0ff,#f6f0ff);color:var(--brand);font-weight:700}
+  .nav button.active{background:linear-gradient(90deg,#EFEBFF,#f6f0ff);color:var(--brand);font-weight:700}
   .nav button .ic{font-size:17px;width:20px;text-align:center}
 
   .stage{flex:1;display:flex;flex-direction:column;align-items:center;padding:18px 16px 40px}
@@ -47,18 +47,18 @@
   .hdr .hi small{display:block;font-size:11px;color:var(--muted);font-weight:500;margin-top:2px}
   .avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--brand),var(--brand2));display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff}
   .card{background:#fff;border-radius:18px;padding:16px;box-shadow:0 6px 20px rgba(40,45,90,.06);margin-bottom:14px}
-  .tag{display:inline-block;font-size:11px;padding:3px 9px;border-radius:8px;background:#eef0ff;color:var(--brand);font-weight:600}
+  .tag{display:inline-block;font-size:11px;padding:3px 9px;border-radius:8px;background:#EFEBFF;color:var(--brand);font-weight:600}
   .tag.g{background:#e4faf4;color:#12987f}.tag.y{background:#fff3de;color:#c78310}.tag.r{background:#ffe9ec;color:#e04656}
-  .btn{border:none;border-radius:14px;padding:13px 18px;font-size:15px;font-weight:700;color:#fff;background:linear-gradient(90deg,var(--brand),var(--brand2));width:100%;cursor:pointer;box-shadow:0 8px 18px rgba(91,108,246,.3)}
+  .btn{border:none;border-radius:14px;padding:13px 18px;font-size:15px;font-weight:700;color:#fff;background:linear-gradient(90deg,var(--brand),var(--brand2));width:100%;cursor:pointer;box-shadow:0 8px 18px rgba(108,92,231,.3)}
   .btn:disabled{opacity:.5;cursor:default}
-  .btn.ghost{background:#eef0ff;color:var(--brand);box-shadow:none}
+  .btn.ghost{background:#EFEBFF;color:var(--brand);box-shadow:none}
   .btn.mini{width:auto;padding:9px 14px;font-size:12px}
   .sec-t{font-size:14px;font-weight:800;margin:4px 0 12px;display:flex;align-items:center;gap:6px}
   .hint{font-size:11px;color:var(--muted);text-align:center;margin-top:8px;line-height:1.6}
   .toast{position:absolute;top:56px;left:50%;transform:translateX(-50%);background:rgba(31,37,64,.92);color:#fff;font-size:13px;padding:10px 18px;border-radius:12px;z-index:20;opacity:0;pointer-events:none;transition:.25s;white-space:nowrap}
   .toast.show{opacity:1;top:70px}
 
-  .hero{background:linear-gradient(135deg,#5b6cf6,#8a5cf6);border-radius:22px;padding:20px;color:#fff;position:relative;overflow:hidden;margin-bottom:16px}
+  .hero{background:linear-gradient(135deg,#6C5CE7,#8B5CF6);border-radius:22px;padding:20px;color:#fff;position:relative;overflow:hidden;margin-bottom:16px}
   .hero .planet{position:absolute;right:-6px;top:-14px;font-size:110px;opacity:.26}
   .hero .lvl{font-size:12px;opacity:.85}
   .hero .name{font-size:19px;font-weight:800;margin:4px 0 12px}
@@ -73,7 +73,7 @@
   .task-item:last-of-type{border:none}
   .task-item .ci{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
 
-  .upload{background:linear-gradient(135deg,#eef0ff,#f6f0ff);border:2px dashed #c3c9ff;border-radius:18px;padding:20px;text-align:center;margin-bottom:16px}
+  .upload{background:linear-gradient(135deg,#EFEBFF,#f6f0ff);border:2px dashed #c3c9ff;border-radius:18px;padding:20px;text-align:center;margin-bottom:16px}
   .upload .ic{font-size:36px}.upload b{display:block;margin:6px 0 3px;font-size:14px}.upload span{font-size:11px;color:var(--muted)}
   .paper{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
   .paper:last-child{border:none}
@@ -149,7 +149,7 @@
 <body>
 
 <aside class="nav">
-  <h1>🪐 智学星球</h1>
+  <h1>🪐 拾星手账</h1>
   <div class="sub">最小闭环 Demo · 可交互 v1.0</div>
   <div class="group">学员端 · 闭环</div>
   <button class="active" data-p="home"><span class="ic">🏠</span>首页 · 今日打卡</button>
@@ -367,7 +367,7 @@ function renderHome(){
     taskHtml=`<div class="card" style="text-align:center;padding:22px"><div style="font-size:34px">🎉</div><b style="font-size:15px">今日打卡已完成</b><p class="hint">答对 ${r.correct}/${r.total} 题 · 获得 ${r.energy} 能量</p><button class="btn ghost" style="margin-top:12px" onclick="go('wrong')">去错题本看看 ›</button></div>`;
   }else{
     taskHtml=`<div class="card">
-      <div class="task-item"><div class="ci" style="background:#eef0ff">🎯</div><div style="flex:1"><b style="font-size:14px">薄弱攻坚</b><span style="font-size:11px;color:var(--muted);display:block">掌握度低的知识点 · ${t?t.composition.blind:'-'} 题</span></div><span class="tag">重点</span></div>
+      <div class="task-item"><div class="ci" style="background:#EFEBFF">🎯</div><div style="flex:1"><b style="font-size:14px">薄弱攻坚</b><span style="font-size:11px;color:var(--muted);display:block">掌握度低的知识点 · ${t?t.composition.blind:'-'} 题</span></div><span class="tag">重点</span></div>
       <div class="task-item"><div class="ci" style="background:#ffe9ec">🔁</div><div style="flex:1"><b style="font-size:14px">错题重刷</b><span style="font-size:11px;color:var(--muted);display:block">今日到期 ${state.wrongbook.filter(w=>w.status==='active'&&isDue(w)).length} 题</span></div><span class="tag r">${t?t.composition.wrong:'-'} 题</span></div>
       <div class="task-item"><div class="ci" style="background:#e4faf4">✅</div><div style="flex:1"><b style="font-size:14px">巩固练习</b><span style="font-size:11px;color:var(--muted);display:block">已掌握知识点 · ${t?t.composition.cons:'-'} 题</span></div><span class="tag g">保持</span></div>
       <button class="btn" style="margin-top:14px" onclick="startQuiz()">${t?'开始今日打卡 +20⚡':'生成今日任务'}</button>
@@ -465,7 +465,7 @@ function renderRadar(){
   const blind=Object.entries(state.mastery).filter(([id])=>state.mastery[id].score<75).sort((a,b)=>a[1].score-b[1].score).slice(0,5);
   document.getElementById('page-radar').innerHTML=`
     <div class="hdr"><div class="hi">学情画像<small>知识点掌握度（随答题动态变化）</small></div></div>
-    <div class="radar-wrap"><svg width="270" height="245" viewBox="0 0 260 245"><g>${grid}${axes}</g><polygon points="${data}" fill="rgba(91,108,246,.28)" stroke="#5b6cf6" stroke-width="2"/>${labels}</svg></div>
+    <div class="radar-wrap"><svg width="270" height="245" viewBox="0 0 260 245"><g>${grid}${axes}</g><polygon points="${data}" fill="rgba(108,92,231,.28)" stroke="#6C5CE7" stroke-width="2"/>${labels}</svg></div>
     <div class="sec-t">🔴 薄弱知识点 Top ${blind.length}</div><div class="card">
       ${blind.map(([id,m])=>`<div class="blind"><div class="b1"><span>${kName(id)}</span><b>${m.score}%</b></div><div class="bar"><i style="width:${m.score}%"></i></div></div>`).join('')||'<p class="hint">没有明显盲区，保持！</p>'}</div>
     <p class="hint">掌握度越高出题频率越低；≥85% 逐步"毕业"</p>`;

@@ -1,12 +1,15 @@
 const settings = require('../../utils/settings.js')
+const theme = require('../../utils/theme.js')
 const auth = require('../../utils/auth.js')
 
 Page({
   data: {
+    themeClass: theme.rootClass(),
     minorMode: false, allowAnalytics: false, allowPersonalization: false,
     identity: '本地演示身份', saving: false
   },
   onShow() {
+    this.setData({ themeClass: theme.rootClass() }); theme.applySystem();
     settings.load().then(s => {
       const p = s.privacy || {}
       this.setData({

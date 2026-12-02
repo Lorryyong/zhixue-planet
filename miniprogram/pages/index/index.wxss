@@ -1,26 +1,199 @@
+/* 首页 · 拾星手账 UX 规范：宣纸米白纸感 + 靛蓝墨字 + 暖金星轨 + 分科低饱和色点。
+   卡片统一白纸 + 细边框 + 右上折角 + 弱阴影，低密度手账风。
+   滑动防闪烁在 index.js 侧用渲染签名守卫解决，这里只管样式。 */
+page{background:#FAF7F2}
+
+/* 纸感手账卡：白底 + 细边框 + 右上折角 + 弱阴影（规范 note-card.corner） */
+.note-corner{position:relative;background:#FFFFFF;border:2rpx solid #E9E2D4;border-radius:24rpx;box-shadow:0 4rpx 16rpx rgba(30,41,59,.04)}
+.note-corner::after{content:"";position:absolute;top:0;right:0;width:30rpx;height:30rpx;background:linear-gradient(225deg,#FAF7F2 50%,#E4DCCB 50%);border-bottom-left-radius:8rpx}
+.theme-dark .note-corner{background:#1a1c21;border-color:#3a3529;box-shadow:0 4rpx 16rpx rgba(0,0,0,.5)}
+.theme-dark .note-corner::after{background:linear-gradient(225deg,#000 50%,#3a3529 50%)}
+
+/* 顶部：今日摘星台 */
+.hdr{display:flex;align-items:center;gap:16rpx;margin:6rpx 0 24rpx}
+.hdr-main{flex:1;min-width:0}
+.hi{font-size:40rpx;font-weight:800;letter-spacing:-1rpx;color:#1E293B}
+.hi-sub{font-size:23rpx;color:#8A8578;font-weight:500;margin-top:4rpx;letter-spacing:1rpx}
+.theme-dark .hi{color:#F7D98F}
+.theme-dark .hi-sub{color:#b8a472}
+.streak-chip{display:flex;align-items:center;gap:7rpx;background:#FEF3C7;color:#B45309;font-size:22rpx;font-weight:700;border-radius:999rpx;padding:9rpx 18rpx 9rpx 12rpx;flex-shrink:0;border:1rpx solid #F5D98A}
+.streak-ic{width:28rpx;height:28rpx}
+.theme-dark .streak-chip{background:#3a2d12;color:#F7D98F;border-color:#5a4620}
+.avatar{width:80rpx;height:80rpx;border-radius:22rpx;background:linear-gradient(135deg,#F59E0B,#D97706);display:flex;align-items:center;justify-content:center;font-size:40rpx;color:#fff;flex-shrink:0;border:2rpx solid #EDE4D2}
 .avatar-img{overflow:hidden}
-.hero{background:linear-gradient(135deg,#5b6cf6,#8a5cf6);border-radius:36rpx;padding:36rpx;color:#fff;position:relative;overflow:hidden;margin-bottom:28rpx}
-.hero .planet{position:absolute;right:-10rpx;top:-20rpx;font-size:200rpx;opacity:.26}
-.hero .lvl{font-size:24rpx;opacity:.85}
-.hero .name{font-size:38rpx;font-weight:800;margin:8rpx 0 24rpx}
-.energybar{height:16rpx;background:rgba(255,255,255,.25);border-radius:16rpx;overflow:hidden}
-.energybar .fill{height:100%;background:linear-gradient(90deg,#ffd76a,#ffb020);border-radius:16rpx;transition:.4s}
-.hero .emeta{display:flex;justify-content:space-between;font-size:22rpx;opacity:.9;margin-top:10rpx}
-.stat3{display:flex;gap:16rpx;margin-bottom:28rpx}
-.stat3 .card{flex:1;text-align:center;padding:24rpx 8rpx;margin:0}
-.stat3 .b{font-size:40rpx;font-weight:800;display:block;color:var(--brand)}
-.stat3 .sp{font-size:20rpx;color:var(--muted)}
-.task-item{display:flex;align-items:center;gap:20rpx;padding:22rpx 0;border-bottom:2rpx solid var(--line)}
-.task-item:last-of-type{border:none}
-.task-item .ci{width:72rpx;height:72rpx;border-radius:20rpx;display:flex;align-items:center;justify-content:center;font-size:36rpx;flex-shrink:0}
-.task-item .tx{flex:1}
-.task-item .tx .b{font-size:28rpx;font-weight:700}
-.task-item .tx .sp{font-size:22rpx;color:var(--muted);margin-top:4rpx}
-.card.done{text-align:center;padding:40rpx}
-.card.done .emoji{font-size:68rpx}
-.card.done .dt{font-size:30rpx;font-weight:800;margin-top:12rpx}.subj-tabs{display:flex;gap:12rpx;flex-wrap:wrap;margin:-6rpx 0 22rpx}
-.subj{padding:12rpx 26rpx;border-radius:22rpx;background:#fff;color:var(--muted);font-size:24rpx;font-weight:600;box-shadow:0 4rpx 14rpx rgba(40,45,90,.05)}
-.subj.on{background:linear-gradient(90deg,var(--brand),var(--brand2));color:#fff}
-.subj.done{position:relative;padding-right:44rpx}
-.subj .ck{position:absolute;right:14rpx;top:50%;transform:translateY(-50%);font-size:22rpx;font-weight:800;color:#12b886}
-.subj.on.done .ck{color:#fff}
+.theme-dark .avatar{border-color:#5a4620}
+
+/* 今日摘星星轨卡 */
+.star-track-card{padding:24rpx 28rpx 22rpx;margin-bottom:24rpx}
+.stc-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18rpx}
+.stc-title{font-size:28rpx;font-weight:800;color:#1E293B}
+.stc-spark{color:#F59E0B;margin-right:4rpx}
+.stc-num{color:#D97706;font-size:34rpx;font-weight:800;margin:0 4rpx}
+.stc-week{font-size:22rpx;color:#B45309;background:#FEF3C7;padding:6rpx 16rpx;border-radius:999rpx;font-weight:600}
+.theme-dark .stc-title{color:#F7D98F}
+.theme-dark .stc-num{color:#FBBF24}
+.theme-dark .stc-week{background:#3a2d12;color:#F7D98F}
+.star-track{display:flex;align-items:flex-start;gap:8rpx;overflow-x:auto}
+.star-node{display:flex;flex-direction:column;align-items:center;gap:6rpx;min-width:88rpx;flex-shrink:0}
+.star-circle{width:52rpx;height:52rpx;border-radius:50%;background:#FAF7F2;border:2rpx solid #E4DCCB;display:flex;align-items:center;justify-content:center;font-size:30rpx;color:#C9C0AC;transition:all .2s ease}
+.star-circle.lit{background:#F59E0B;border-color:#D97706;color:#fff;box-shadow:0 4rpx 12rpx rgba(245,158,11,.35)}
+.star-name{font-size:21rpx;color:#8A8578;white-space:nowrap}
+.star-node.lit .star-name{color:#1E293B;font-weight:700}
+.theme-dark .star-circle{background:#23262c;border-color:#3a3529;color:#7a6f52}
+.theme-dark .star-circle.lit{background:#F59E0B;border-color:#FBBF24;color:#1a1c21}
+.theme-dark .star-name{color:#b8a472}
+.theme-dark .star-node.lit .star-name{color:#F7D98F}
+
+/* 区块标题行 */
+.sec-row{display:flex;align-items:baseline;justify-content:space-between;margin:2rpx 0 18rpx}
+.sec-t2{font-size:31rpx;font-weight:800;color:#1E293B}
+.sec-prog{font-size:23rpx;color:#8A8578;font-weight:600}
+.theme-dark .sec-t2{color:#F7D98F}
+.theme-dark .sec-prog{color:#b8a472}
+
+/* 科目横滑卡：白纸手账卡 */
+.cards{height:470rpx}
+.mcard{border-radius:24rpx;margin:6rpx 10rpx 14rpx;padding:28rpx 30rpx;height:calc(100% - 20rpx);box-sizing:border-box;display:flex;flex-direction:column;background:#FFFFFF}
+.mcard.is-done{background:linear-gradient(180deg,#FFFCF4,#FFF8EA)}
+.theme-dark .mcard{background:#1a1c21}
+.theme-dark .mcard.is-done{background:linear-gradient(180deg,#232016,#1a1c21)}
+.mc-head{display:flex;align-items:center;gap:18rpx}
+.mc-ic{width:76rpx;height:76rpx;border-radius:20rpx;display:flex;align-items:center;justify-content:center;font-size:38rpx;flex-shrink:0;border:1rpx solid rgba(0,0,0,.04)}
+.mc-titlebox{flex:1;min-width:0;display:flex;flex-direction:column;gap:6rpx}
+.mc-name{font-size:33rpx;font-weight:800;color:#1E293B;line-height:1}
+.mc-star{font-size:21rpx;font-weight:700;color:#A89E88;letter-spacing:1rpx}
+.mc-star.lit{color:#D97706}
+.theme-dark .mc-name{color:#F7D98F}
+.theme-dark .mc-star{color:#8a7e5e}
+.theme-dark .mc-star.lit{color:#FBBF24}
+.mc-sub{margin-top:16rpx;font-size:23rpx;color:#6B7280;line-height:1.5;min-height:36rpx}
+.theme-dark .mc-sub{color:#b8a472}
+/* 中央进度环：暖金星轨 */
+.mc-ringwrap{position:relative;width:126rpx;height:126rpx;margin:18rpx auto 0}
+.mc-ring{position:absolute;left:0;top:0;width:126rpx;height:126rpx;border-radius:50%}
+.mc-ringhole{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:100rpx;height:100rpx;border-radius:50%;background:#FFFFFF}
+.theme-dark .mc-ringhole{background:#1a1c21}
+.mc-ringic{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:76rpx;height:76rpx;border-radius:50%;background:#FEF3C7;display:flex;align-items:center;justify-content:center;font-size:40rpx}
+.theme-dark .mc-ringic{background:#3a2d12}
+.mc-pct{text-align:center;font-size:22rpx;color:#8A8578;margin-top:10rpx}
+.theme-dark .mc-pct{color:#b8a472}
+.mc-btn{margin-top:auto;width:78%;margin-left:auto;margin-right:auto;height:82rpx;line-height:82rpx;border:none;border-radius:999rpx;background:#1E293B;color:#FFF8EA;font-size:29rpx;font-weight:700;padding:0;box-shadow:0 6rpx 16rpx rgba(30,41,59,.18);text-align:center}
+.mc-btn[disabled]{background:#F1EAD9;color:#A89E88;box-shadow:none}
+.mc-btn.ghost{background:#FEF3C7;color:#B45309;box-shadow:none;border:1rpx solid #F5D98A}
+.theme-dark .mc-btn{background:#F59E0B;color:#1a1c21}
+.theme-dark .mc-btn[disabled]{background:#3a3529;color:#8a7e5e}
+.theme-dark .mc-btn.ghost{background:#3a2d12;color:#F7D98F;border-color:#5a4620}
+
+/* 圆点 + 微型状态行 */
+.dots{display:flex;justify-content:center;align-items:center;gap:10rpx;margin-top:14rpx}
+.dot{width:12rpx;height:12rpx;border-radius:999rpx;background:#DDD6C7;font-size:14rpx;line-height:20rpx;text-align:center;color:#fff}
+.dot.on{width:30rpx;background:#F59E0B}
+.dot.done{width:20rpx;height:20rpx;background:#10B981}
+.dot.done.on{width:30rpx}
+.mini-row{text-align:center;margin-top:12rpx;font-size:23rpx}
+.mini{color:#8A8578}
+.mini.on{color:#1E293B;font-weight:700}
+.theme-dark .mini{color:#b8a472}
+.theme-dark .mini.on{color:#F7D98F}
+
+/* 数据三小卡 */
+.stats-row{display:flex;gap:18rpx;margin-top:26rpx}
+.smini{flex:1;display:flex;align-items:center;gap:12rpx;background:#FFFFFF;border:2rpx solid #E9E2D4;border-radius:22rpx;padding:20rpx 16rpx;min-width:0;box-shadow:0 3rpx 12rpx rgba(30,41,59,.03)}
+.sm-ic{width:60rpx;height:60rpx;border-radius:18rpx;display:flex;align-items:center;justify-content:center;font-size:30rpx;flex-shrink:0}
+.sm-tx{flex:1;min-width:0}
+.sm-l{display:block;font-size:20rpx;color:#8A8578;white-space:nowrap}
+.sm-v{display:block;font-size:34rpx;font-weight:800;color:#1E293B;margin-top:2rpx}
+.sm-u{font-size:20rpx;font-weight:600;color:#8A8578;margin-left:3rpx}
+.theme-dark .smini{background:#1a1c21;border-color:#3a3529}
+.theme-dark .sm-l{color:#b8a472}
+.theme-dark .sm-v{color:#F7D98F}
+.theme-dark .sm-u{color:#b8a472}
+
+/* 排行榜入口卡 */
+.rank-entry{display:flex;align-items:center;gap:18rpx;padding:22rpx 26rpx;margin-top:22rpx}
+.re-ic{width:68rpx;height:68rpx;border-radius:20rpx;background:#FEF3C7;display:flex;align-items:center;justify-content:center;font-size:34rpx;flex-shrink:0}
+.re-main{flex:1;min-width:0}
+.re-t{font-size:28rpx;font-weight:800;color:#1E293B}
+.re-s{font-size:22rpx;color:#8A8578;margin-top:4rpx}
+.arr{color:#B9AE96;font-size:34rpx}
+.theme-dark .re-ic{background:#3a2d12}
+.theme-dark .re-t{color:#F7D98F}
+.theme-dark .re-s{color:#b8a472}
+
+/* 排行榜弹层 */
+.mask{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(15,23,42,.5);z-index:50;display:flex;align-items:flex-end}
+.sheet{background:#FFFFFF;width:100%;border-radius:24rpx 24rpx 0 0;padding:32rpx 30rpx 20rpx;box-sizing:border-box}
+.sheet-t{font-size:32rpx;font-weight:800;color:#1E293B}
+.sheet-sub{font-size:23rpx;color:#8A8578;margin-top:6rpx}
+.sheet-list{max-height:560rpx;margin-top:20rpx}
+.rrow{display:flex;align-items:center;gap:14rpx;height:84rpx;border-bottom:2rpx solid #F0EBDF}
+.rrow:last-child{border-bottom:none}
+.rrow.me{font-weight:700;background:#FFFCF4}
+.rno{width:52rpx;text-align:center;font-size:27rpx;font-weight:700;color:#1E293B;flex-shrink:0}
+.rav{width:48rpx;height:48rpx;border-radius:50%;flex-shrink:0}
+.rav-t{display:flex;align-items:center;justify-content:center;font-size:28rpx;background:#F1EAD9}
+.rname{flex:1;min-width:0;font-size:26rpx;color:#1E293B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me-tag{font-size:19rpx;background:#F59E0B;color:#fff;border-radius:999rpx;padding:2rpx 12rpx;margin-left:10rpx}
+.rstreak{font-size:22rpx;color:#8A8578;flex-shrink:0}
+.renergy{font-size:26rpx;font-weight:800;color:#D97706;flex-shrink:0;min-width:96rpx;text-align:right}
+.rempty{font-size:24rpx;color:#8A8578;padding:26rpx 0;text-align:center}
+.sheet-close{text-align:center;font-size:28rpx;color:#D97706;padding:22rpx 0 8rpx}
+.theme-dark .sheet{background:#1a1c21}
+.theme-dark .sheet-t{color:#F7D98F}
+.theme-dark .rrow{border-color:#3a3529}
+.theme-dark .rname,.theme-dark .rno{color:#F7D98F}
+.theme-dark .renergy{color:#FBBF24}
+
+/* 扁平图标 */
+.ic-img{width:38rpx;height:38rpx}
+.ic-img-lg{width:42rpx;height:42rpx}
+
+/* 首页底部留白：加大并纳入安全区，避免正确率卡片被固定 tabBar 盖住 */
+.wrap{padding:24rpx 28rpx calc(200rpx + env(safe-area-inset-bottom))}
+
+/* 打卡正确率卡：纸感白纸 + 细边框 + 暖金图例 */
+.acc-card{padding:26rpx 26rpx 18rpx;margin:22rpx 0}
+.acc-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8rpx}
+.acc-t{font-size:29rpx;font-weight:800;color:#1E293B}
+.acc-legend{display:flex;gap:22rpx}
+.lg{display:flex;align-items:center;gap:8rpx;font-size:21rpx;color:#8A8578}
+.lg-line{width:16rpx;height:16rpx;border-radius:5rpx;background:linear-gradient(180deg,#FBBF24,#D97706)}
+.lg-line.prev{background:transparent;border-top:4rpx dashed #C9C0AC;border-radius:0;width:26rpx;height:0}
+/* 选中柱数值行 */
+.acc-sel-bar{display:flex;align-items:baseline;gap:14rpx;margin:2rpx 0 6rpx}
+.acc-sel-date{font-size:23rpx;color:#8A8578}
+.acc-sel-val{font-size:40rpx;font-weight:800;color:#D97706;line-height:1}
+.acc-sel-sub{font-size:20rpx;color:#A89E88}
+.acc-chart{display:block}
+.acc-empty{font-size:24rpx;color:#8A8578;text-align:center;padding:44rpx 0 36rpx}
+.acc-note{font-size:21rpx;color:#A89E88;text-align:center;padding-bottom:8rpx}
+.acc-scroll{width:100%;white-space:nowrap}
+/* 深色皮肤：黑底暖金 */
+.theme-dark .acc-t{color:#F7D98F}
+.theme-dark .lg{color:#b8a472}
+.theme-dark .lg-line{background:linear-gradient(180deg,#F7D98F,#E9B65F)}
+.theme-dark .lg-line.prev{border-top-color:#7a715c}
+.theme-dark .acc-sel-date{color:#b8a472}
+.theme-dark .acc-sel-val{color:#F5CF6A}
+.theme-dark .acc-sel-sub{color:#9C8C6A}
+.theme-dark .acc-empty{color:#b8a472}
+.theme-dark .acc-note{color:#8F8368}
+
+/* 新手引导卡 */
+.guide-card{padding:26rpx 28rpx;margin-bottom:24rpx}
+.guide-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10rpx}
+.guide-t{font-size:29rpx;font-weight:800;color:#1E293B}
+.guide-x{font-size:26rpx;color:#8A8578;padding:6rpx 10rpx}
+.guide-step{display:flex;align-items:center;gap:18rpx;padding:16rpx 4rpx;border-bottom:2rpx dashed #EFE8DA}
+.guide-step:last-child{border-bottom:none}
+.guide-n{width:46rpx;height:46rpx;border-radius:50%;background:#F59E0B;color:#fff;font-size:24rpx;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.guide-step.done .guide-n{background:#10B981}
+.guide-main{flex:1;min-width:0}
+.guide-st{font-size:27rpx;font-weight:700;color:#1E293B}
+.guide-step.done .guide-st{color:#8A8578}
+.guide-ss{font-size:22rpx;color:#8A8578;margin-top:3rpx}
+.guide-go{font-size:24rpx;font-weight:700;color:#D97706;flex-shrink:0}
+.theme-dark .guide-t,.theme-dark .guide-st{color:#F7D98F}
+.theme-dark .guide-step{border-color:#3a3529}
+.theme-dark .guide-ss{color:#b8a472}
+.theme-dark .guide-go{color:#FBBF24}

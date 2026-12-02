@@ -1,78 +1,155 @@
-<view class="wrap">
-  <view class="hdr"><view class="hi">错题本<text class="small">按遗忘曲线反复刷，真正攻克</text></view><text class="tag r">待重刷 {{dueCount}}</text></view>
-
-  <!-- 纵向筛选面板：科目 / 错误类型 / 掌握状态，每个维度一行、选项平铺 -->
-  <view class="filter-panel">
-    <view class="frow">
-      <text class="frow-lb">科目</text>
-      <view class="chips">
-        <view class="chip {{filterSubject===''?'on':''}}" data-v="" bindtap="onFilterSubject">全部</view>
-        <view wx:for="{{subjectOptions}}" wx:key="*this" class="chip {{filterSubject===item?'on':''}}" data-v="{{item}}" bindtap="onFilterSubject">{{item}}</view>
-      </view>
-    </view>
-    <view class="frow">
-      <text class="frow-lb">错因</text>
-      <view class="chips">
-        <view class="chip {{filterError===''?'on':''}}" data-v="" bindtap="onFilterError">全部</view>
-        <view wx:for="{{errorChips}}" wx:key="key" class="chip {{filterError===item.key?'on':''}}" data-v="{{item.key}}" bindtap="onFilterError">{{item.label}}</view>
-      </view>
-    </view>
-    <view class="frow">
-      <text class="frow-lb">状态</text>
-      <view class="chips">
-        <view class="chip {{filterStatus===''?'on':''}}" data-v="" bindtap="onFilterStatus">全部</view>
-        <view wx:for="{{statusOptions}}" wx:key="key" class="chip {{filterStatus===item.key?'on':''}}" data-v="{{item.key}}" bindtap="onFilterStatus">{{item.label}}</view>
-      </view>
+<view class="wrap {{themeClass}}">
+  <view class="hdr">
+    <view class="hi">错题本
+      <text class="small">共 {{totalCount}} 道 · 待重刷 {{dueCount}} 道 · 已攻克 {{conqueredCount}} 道</text>
     </view>
   </view>
-  <view wx:if="{{hasFilter}}" class="filter-reset" bindtap="resetFilter">✕ 清除筛选，显示全部</view>
 
-  <view class="card list">
-    <view wx:for="{{list}}" wx:key="qid" class="wrong-item" bindtap="openDetail" data-qid="{{item.qid}}">
-      <view class="top"><text class="tag {{item.etClass}}">{{item.errorLabel}}</text><text wx:if="{{item.conquered}}" class="tag g">已攻克</text><text wx:else class="tag {{item.due ? 'y' : ''}}">{{item.dueLabel}}</text></view>
-      <view class="subject-line">{{item.subject}} · {{item.qTypeLabel}}</view>
-      <view class="stem">{{item.stem}}</view>
-      <view class="meta">
-        <view class="dots">重刷 <text wx:for="{{item.dots}}" wx:for-item="d" wx:key="*this" class="dot {{d ? 'done' : ''}}"></text></view>
-        <text>错 {{item.wrongCount}} 次 · 连对 {{item.continuousCorrect}}</text>
+  <!-- 【P3】拍照录错题：练习册/教辅上的错题拍一张直接进错题本 -->
+  <view class="photo-entry" bindtap="photoWrong">
+    <view class="re-main">
+      <view class="re-t">📷 拍照录错题</view>
+      <view class="re-s">练习册、教辅上的错题，拍一张直接进错题本</view>
+    </view>
+    <view class="re-go">去拍 ›</view>
+  </view>
+
+  <!-- 科目栏：分布与清单共用同一个选择，全页只出现一次 -->
+  <scroll-view scroll-x class="rail" show-scrollbar="{{false}}">
+    <view wx:for="{{subjectOptions}}" wx:key="*this" class="chip {{subject===item?'on':''}}" data-v="{{item}}" bindtap="onSubjectPick">{{item}}</view>
+  </scroll-view>
+
+  <!-- 错题分布：口径明确标注、知识点完整展示、可点击筛选 -->
+  <view class="dist-card">
+    <view class="dc-head">
+      <text class="dc-t">错题分布</text>
+      <text class="dc-s">当前学科 · 未攻克 {{distTotal}} 道</text>
+    </view>
+    <view class="dc-scope">{{subject}} · 按知识点统计未攻克错题（点知识点可筛选下方清单）</view>
+    <!-- 原生 canvas 会穿透弹窗遮罩，弹窗打开时移除、关闭后重绘（需求1） -->
+    <canvas wx:if="{{distHasRadar && !detailOpen && !photoOpen}}" canvas-id="distRadar" class="dist-radar"></canvas>
+    <view wx:if="{{distTotal}}" class="dist-rows">
+      <view wx:for="{{distBars}}" wx:key="name" class="dist-row {{filterTag===item.name?'dist-row-on':''}}" data-name="{{item.name}}" bindtap="onTagFilter">
+        <text class="dist-name">{{item.name}}</text>
+        <view class="dist-bar"><view class="dist-fill" style="width:{{item.count * 100 / distMax}}%"></view></view>
+        <text class="dist-cnt">{{item.count}} 题</text>
       </view>
-      <view class="detail-hint">点击查看题目解析 ›</view>
+      <view wx:if="{{distMore && !distExpanded}}" class="dist-more" bindtap="toggleDist">展开全部 {{distAxes.length}} 个知识点 ›</view>
+      <view wx:if="{{distExpanded && distMore}}" class="dist-more" bindtap="toggleDist">收起 ›</view>
+    </view>
+    <view wx:else class="hint">这一科暂无未攻克错题，太棒了</view>
+  </view>
+
+  <!-- 错题清单 -->
+  <view class="sec-row" id="sec-list">
+    <text class="sec-t2">错题清单<text class="sec-sub">{{subject ? ' · ' + subject : ''}}</text></text>
+    <text class="export-link" bindtap="printTip">导出错题册 ›</text>
+  </view>
+
+  <!-- 主刷题入口：突出「开始重刷 · X题」，可练数随当前筛选动态更新 -->
+  <view wx:if="{{subject}}" class="review-entry {{(practiceDue===0 || reviewDone) ? 'review-done' : ''}}" bindtap="goReview">
+    <view class="re-main">
+      <view class="re-t">{{(practiceDue===0 || reviewDone) ? '当前筛选下无可练题' : '开始重刷'}}</view>
+      <view class="re-s">{{(practiceDue===0 || reviewDone) ? '换个科目或清除筛选再来' : subject + ' · ' + practiceDue + ' 道待重刷' + (hasFilter ? '（按当前筛选）' : '') + ' · 逐题作答并混入系统同类题'}}</view>
+    </view>
+    <view class="re-go">{{(practiceDue===0 || reviewDone) ? '已完成' : '重刷 ' + practiceDue + ' 题 ›'}}</view>
+  </view>
+
+  <!-- 状态分段（收敛为：全部 / 待重刷 / 已攻克） -->
+  <view class="seg">
+    <view class="seg-i {{filterStatus===''?'on':''}}" data-v="" bindtap="onFilterStatus">全部</view>
+    <view wx:for="{{statusOptions}}" wx:key="key" class="seg-i {{filterStatus===item.key?'on':''}}" data-v="{{item.key}}" bindtap="onFilterStatus">{{item.label}}</view>
+  </view>
+
+  <!-- 错因筛选：四类互斥、无重复 -->
+  <scroll-view scroll-x class="rail err-rail" show-scrollbar="{{false}}">
+    <view class="chip {{filterError===''?'on':''}}" data-v="" bindtap="onFilterError">全部错因</view>
+    <view wx:for="{{errorChips}}" wx:key="key" class="chip {{filterError===item.key?'on':''}}" data-v="{{item.key}}" bindtap="onFilterError">{{item.label}}</view>
+  </scroll-view>
+
+  <!-- 筛选结果条：明确当前口径与题数，知识点筛选可一键清除 -->
+  <view class="filter-summary">
+    <text>当前 {{filterCount}} 道{{filterTag ? ' · 知识点：' + filterTag : ''}}</text>
+    <text wx:if="{{hasFilter}}" class="filter-clear" bindtap="resetFilter">清除筛选 ›</text>
+  </view>
+
+  <view class="list-card">
+    <view wx:for="{{list}}" wx:key="qid" class="wrong-item" bindtap="openDetail" data-qid="{{item.qid}}">
+      <view class="wi-ic" style="background:{{item.iconBg}}"><image wx:if="{{item.img}}" class="ic-img" src="{{item.img}}" mode="aspectFit"></image><text wx:else>{{item.icon}}</text></view>
+      <view class="wi-main">
+        <view class="wi-stem">{{item.stem}}</view>
+        <view wx:if="{{item.tagNames.length}}" class="wi-tags">
+          <text wx:for="{{item.tagNames}}" wx:for-item="t" wx:key="*this" class="wi-tag">{{t}}</text>
+        </view>
+        <view class="wi-meta">
+          <text class="et-dot" style="background:{{item.etColor}}"></text>
+          <text>{{item.errorLabel}} · 错 {{item.wrongCount}} 次 · 连对 {{item.continuousCorrect}}</text>
+          <text class="dots"><text wx:for="{{item.dots}}" wx:for-item="d" wx:key="*this" class="dot {{d ? 'done' : ''}}"></text></text>
+        </view>
+      </view>
+      <view class="wi-side">
+        <text wx:if="{{item.conquered}}" class="pill done">已攻克</text>
+        <text wx:elif="{{item.due}}" class="pill due">待重刷</text>
+        <text wx:else class="pill todo">{{item.dueLabel}}</text>
+        <text class="wi-redo {{similarBusy?'disabled':''}}" catchtap="practiceSimilar" data-qid="{{item.qid}}">练同类 ›</text>
+      </view>
     </view>
     <view wx:if="{{!list.length}}" class="hint">暂无错题{{hasFilter ? '（试试清除筛选）' : ''}}</view>
   </view>
 
-  <button class="btn ghost" bindtap="printTip">📋 导出错题册（复制到剪贴板）</button>
-
-  <!-- 题目详情 + 解析弹窗 -->
+  <!-- 题目详情：底部弹层（先回忆 → 看解析 → 再决定是否练同类） -->
   <view wx:if="{{detailOpen}}" class="mask" bindtap="closeDetail">
     <view class="dialog" catchtap="noop">
       <view class="dlg-h">
-        <text>题目解析</text>
+        <text class="dlg-t">题目解析</text>
         <text class="dlg-x" bindtap="closeDetail">✕</text>
       </view>
       <block wx:if="{{detail}}">
-        <view class="d-tags">
-          <text class="tag r">{{detail.errorLabel}}</text>
-          <text class="tag">{{detail.subject}}</text>
-          <text class="tag qt">{{detail.qTypeLabel}}</text>
-          <text wx:if="{{detail.original}}" class="tag origin">来源：{{detail.original}}</text>
+        <!-- 头部：学科 · 题型 + 知识点标签；来源弱化为浅色小字 -->
+        <view class="d-meta">
+          <text class="d-sub">{{detail.subject}} · {{detail.qTypeLabel}}</text>
+          <view wx:if="{{detail.tagNames.length}}" class="d-tags">
+            <text wx:for="{{detail.tagNames}}" wx:for-item="t" wx:key="*this" class="ktag">{{t}}</text>
+          </view>
         </view>
+        <view wx:if="{{detail.original}}" class="d-origin">{{detail.original}}</view>
+
+        <!-- 核心主线①：题干（最大字号，先独立回忆） -->
         <view class="d-stem">{{detail.stem}}</view>
         <view wx:if="{{detail.optText.length}}" class="d-opts">
           <view wx:for="{{detail.optText}}" wx:for-item="o" wx:key="*this">{{o}}</view>
         </view>
-        <view class="d-answer">参考答案：<text class="ans">{{detail.answerText || '—'}}</text></view>
-        <view wx:if="{{detail.pointsText}}" class="d-line">评分要点：{{detail.pointsText}}</view>
-        <view wx:if="{{detail.tagNames.length}}" class="d-tags kp">
-          <text wx:for="{{detail.tagNames}}" wx:for-item="t" wx:key="*this" class="tag">{{t}}</text>
+
+        <!-- 核心主线②：点这里原地平滑展开 答案 + 要点 + 解析；搞懂本题后才出现错因编辑与练同类 -->
+        <view class="d-hint {{showAnalysis ? 'on' : ''}}" bindtap="toggleAnalysis">
+          {{showAnalysis ? '收起解析 ⌃' : '先自己想一想，想好了点这里看解析 ›'}}
         </view>
-        <view class="d-analysis">
-          <view class="d-analysis-t">💡 解析</view>
-          <view class="d-analysis-c">{{detail.analysis || '暂无解析，可在「试卷 → 校对」中补全本题解析。'}}</view>
+        <view wx:if="{{showAnalysis}}" class="d-reveal">
+          <view wx:if="{{detail.answerText}}" class="d-answer">参考答案：{{detail.answerText}}</view>
+          <view wx:if="{{detail.pointsText}}" class="d-points">评分要点：{{detail.pointsText}}</view>
+          <view class="d-analysis">
+            <view class="d-analysis-t">💡 解析</view>
+            <view class="d-analysis-c">{{detail.analysis || '暂无解析，可在「试卷 → 校对」中补全本题解析。'}}</view>
+          </view>
+          <!-- P0 分态揭示：错因编辑移入解析态，首屏不再常驻 -->
+          <view class="d-errbar">
+            <text class="d-errbar-t">错因</text>
+            <view class="d-errtype-chips">
+              <view wx:for="{{errTypeOptions}}" wx:key="v" class="etchip {{detail.detailErrType === item.v ? 'on' : ''}}" data-v="{{item.v}}" bindtap="pickDetailErrorType">{{item.label}}</view>
+            </view>
+          </view>
+          <!-- P0 分态揭示：底部唯一行动区，搞懂本题后再决定是否练同类 -->
+          <button class="btn dlg-btn similar" loading="{{similarBusy}}" disabled="{{similarBusy}}" bindtap="practiceSimilar">练同类题 · 再练一轮</button>
         </view>
-        <view class="d-stat">错 {{detail.wrongCount}} 次 · 连对 {{detail.continuousCorrect}} · {{detail.conquered ? '已攻克' : detail.dueLabel}}</view>
+
+        <!-- 掌握状态：只保留客观数据（错次/连对），不在此处显示"建议明天再练"等排期提示——
+             用户正在看解析、马上要练同类，排期建议与此语境矛盾；该提示仍保留在错题清单卡片上用于规划复习日 -->
+        <view class="d-stat">错 {{detail.wrongCount}} 次 · 连对 {{detail.continuousCorrect}}</view>
+        <view class="dlg-safe"></view>
       </block>
-      <button class="btn" style="margin-top:20rpx" bindtap="closeDetail">关闭</button>
     </view>
   </view>
+
+  <!-- 【P3】拍照识别草稿校对（复用 question-editor 组件） -->
+  <question-editor visible="{{photoOpen}}" question="{{photoQuestion}}" showSubject="{{true}}" studentGrade="{{studentGrade}}" saving="{{photoSaving}}" saveText="确认加入错题本" bindsave="onPhotoEditorSave" bindcancel="closePhotoEditor"></question-editor>
 </view>

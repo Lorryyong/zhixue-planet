@@ -102,6 +102,26 @@ exports.main = async (event) => {
   const nowIso = new Date().toISOString()
 
   try {
+    // ===== 学生：确保有绑定码（资料页展示用；无记录/无码时自动生成，只生成码、不需要先填监护人）=====
+    if (action === 'ensureCode') {
+      const r = await db.from('zx_parent_bindings').select('*').eq('student_openid', me).limit(1)
+      const old = r.data && r.data[0]
+      if (old && old.code) {
+        return respond(event, { code: 0, bindCode: old.code, claimed: !!old.parent_openid })
+      }
+      const newCode = genCode()
+      if (old) {
+        const up = await db.from('zx_parent_bindings').update({ code: newCode, updated_at: nowIso }).eq('id', old.id)
+        if (up && up.error) return respond(event, { code: -1, message: '绑定码生成失败：' + (up.error.message || '') })
+      } else {
+        const ins = await db.from('zx_parent_bindings').insert({
+          id: genId('pb'), student_openid: me, code: newCode, created_at: nowIso, updated_at: nowIso
+        })
+        if (ins && ins.error) return respond(event, { code: -1, message: '绑定码生成失败：' + (ins.error.message || '') })
+      }
+      return respond(event, { code: 0, bindCode: newCode, claimed: false })
+    }
+
     // ===== 学生：读取自己的绑定 =====
     if (action === 'getBinding') {
       const r = await db.from('zx_parent_bindings').select('*').eq('student_openid', me).limit(1)
@@ -159,22 +179,330 @@ exports.main = async (event) => {
       const row = r.data && r.data[0]
       if (!row) return respond(event, { code: -4, message: '绑定码不存在，请核对后重试' })
       // 不能认领自己的绑定（自己是学生）
-      if (row.student_openid === me) return respond(event, { code: -5, message: '不能认领自己，请在学生视角查看' })
-      await db.from('zx_parent_bindings').update({ parent_openid: me, claimed_at: nowIso, updated_at: nowIso }).eq('id', row.id)
+      if (row.student_openid === me) return respond(event, { code: -5, message: '不能认领自己的绑定码，绑定码在个人资料页查看' })
+      // 关系由家长在认领时选择（我和学生的关系），覆盖学生侧旧值
+      const relation = String(p.relation || '').trim().slice(0, 12)
+      const patch = { parent_openid: me, claimed_at: nowIso, updated_at: nowIso }
+      if (relation) patch.relation = relation
+      await db.from('zx_parent_bindings').update(patch).eq('id', row.id)
       return respond(event, {
         code: 0,
-        child: { openid: row.student_openid, guardian: row.guardian, relation: row.relation },
+        child: { openid: row.student_openid, guardian: row.guardian, relation: relation || row.relation },
         note: '认领成功，现在可以查看孩子的学情周报'
       })
     }
 
-    // ===== 家长：读取已认领的孩子列表 =====
+    // ===== 家长：解除与某个孩子的绑定（只释放认领关系，学生的绑定码保留，可重新认领）=====
+    if (action === 'unclaim') {
+      const target = String(p.studentOpenid || '')
+      if (!target) return respond(event, { code: -2, message: '缺少要解除绑定的孩子' })
+      const r = await db.from('zx_parent_bindings').select('id')
+        .eq('student_openid', target).eq('parent_openid', me).limit(1)
+      if (!(r.data && r.data.length)) return respond(event, { code: -4, message: '未找到你与该孩子的绑定' })
+      const up = await db.from('zx_parent_bindings').update({
+        parent_openid: null, claimed_at: null, updated_at: nowIso
+      }).eq('id', r.data[0].id)
+      if (up && up.error) return respond(event, { code: -1, message: '解除绑定失败：' + (up.error.message || '') })
+      return respond(event, { code: 0, note: '已解除绑定' })
+    }
+
+    // ===== 家长：读取已认领的孩子列表（带孩子昵称，展示用）=====
     if (action === 'myChildren') {
       const r = await db.from('zx_parent_bindings').select('*').eq('parent_openid', me).limit(100)
-      const children = (r.data || []).map(function (row) {
-        return { openid: row.student_openid, guardian: row.guardian, relation: row.relation, claimedAt: row.claimed_at }
+      const rows = r.data || []
+      const nickMap = {}
+      if (rows.length) {
+        try {
+          const us = await db.from('zx_users').select('openid,nickname').limit(500)
+          ;(us.data || []).forEach(function (u) { nickMap[u.openid] = u.nickname || '' })
+        } catch (e) { /* 昵称读取失败不影响列表 */ }
+      }
+      const children = rows.map(function (row) {
+        return {
+          openid: row.student_openid, guardian: row.guardian, relation: row.relation,
+          nickname: nickMap[row.student_openid] || '', claimedAt: row.claimed_at
+        }
       })
       return respond(event, { code: 0, children })
+    }
+
+    // ===== 学情聚合缓存（zx_users.study_cache）：学情卡/详情算一次存起来，10 分钟内直接读 =====
+    // 失效：submitAnswer 完成打卡时清缓存；10 分钟兜底过期。blob 形状 {cardAt, card, details:{key:{at,data}}}
+    const STUDY_TTL = 10 * 60 * 1000
+    const readStudyCache = async () => {
+      try {
+        const r = await db.from('zx_users').select('study_cache').eq('openid', me).limit(1)
+        let v = r.data && r.data[0] && r.data[0].study_cache
+        if (typeof v === 'string') { try { v = JSON.parse(v) } catch (e) { v = null } }
+        return (v && typeof v === 'object') ? v : {}
+      } catch (e) { return {} }
+    }
+    const writeStudyCache = async (patch) => {
+      try {
+        const cur = await readStudyCache()
+        const w = await db.from('zx_users').update({ study_cache: Object.assign({}, cur, patch) }).eq('openid', me)
+        if (w && w.error) console.warn('[parent] study_cache 写入失败：', w.error.message || w.error)
+      } catch (e) { /* 缓存写失败不影响本次返回 */ }
+    }
+
+    // ===== 学情卡：本人按周 / 学期 / 学年汇总（「我的学情卡」页）=====
+    // 口径：答题/正确率取 zx_answer_record（未自评的主观题不计），打卡天数取 gamification.checkin_dates；
+    // 周以周一起始，学期/学年按 9 月开学划分（第一学期 9/1–1/31，第二学期 2/1–8/31），均为北京时间。
+    if (action === 'studyCard') {
+      const scCache = await readStudyCache()
+      if (scCache.card && scCache.cardAt && (Date.now() - Number(scCache.cardAt) < STUDY_TTL)) {
+        return respond(event, Object.assign({ code: 0, cached: true }, scCache.card))
+      }
+      const [gmRes, aRes, wRes] = await Promise.all([
+        db.from('zx_gamification').select('*').eq('student_id', me).limit(1),
+        db.from('zx_answer_record').select('answered_at,is_correct,needs_self_grade,self_graded,question_id')
+          .eq('student_id', me).order('answered_at', { ascending: false }).limit(5000),
+        db.from('zx_wrongbook').select('status').eq('student_id', me).limit(1000)
+      ])
+      const gm = gmRes.data && gmRes.data[0]
+      const checkinDates = [...new Set(parseArr(gm && gm.checkin_dates).filter(function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x) }))]
+      const fmtD = t => t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0') + '-' + String(t.getUTCDate()).padStart(2, '0')
+      const todayBJ = fmtD(new Date(Date.now() + 8 * 3600 * 1000))
+      const weekKeyOf = s => {
+        const p = s.split('-'); const t = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]))
+        const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() - day + 1); return fmtD(t)
+      }
+      const termOf = s => {
+        const p = s.split('-'); const y = +p[0], m = +p[1]
+        return { yStart: m >= 9 ? y : y - 1, term: (m >= 9 || m === 1) ? 1 : 2 }
+      }
+      const mk = () => ({ answers: 0, correct: 0, days: new Set() })
+      const weeks = {}, terms = {}, years = {}
+      const dayMap = {}   // 日记录：按北京时间日期累计答题与题目 id（科目稍后按题目反查）
+      const put = (map, key, fn) => { if (!map[key]) map[key] = mk(); fn(map[key]) }
+      let totalAnswers = 0
+      ;(aRes.data || []).forEach(function (a) {
+        if (a.needs_self_grade && !a.self_graded) return // 未自评的主观题不计入正确率口径
+        if (!a.answered_at) return
+        const d = fmtD(new Date(new Date(a.answered_at).getTime() + 8 * 3600 * 1000))
+        const wk = weekKeyOf(d), tm = termOf(d)
+        const tk = tm.yStart + '-T' + tm.term, yk = String(tm.yStart)
+        totalAnswers++
+        ;[ [weeks, wk], [terms, tk], [years, yk] ].forEach(function (pair) {
+          put(pair[0], pair[1], b => { b.answers++; if (a.is_correct) b.correct++ })
+        })
+        if (!dayMap[d]) dayMap[d] = { answers: 0, correct: 0, qids: new Set() }
+        dayMap[d].answers++; if (a.is_correct) dayMap[d].correct++
+        if (a.question_id) dayMap[d].qids.add(a.question_id)
+      })
+      // 日记录的科目：按当天答到的题目反查 subject（分批拉，避免全表扫）
+      const dayQids = new Set()
+      Object.values(dayMap).forEach(function (dm) { dm.qids.forEach(q => dayQids.add(q)) })
+      const dayQSubj = {}
+      const dayQidArr = Array.from(dayQids)
+      for (let i = 0; i < dayQidArr.length; i += 200) {
+        try {
+          const qr = await db.from('zx_questions').select('id,subject').in('id', dayQidArr.slice(i, i + 200))
+          ;(qr.data || []).forEach(function (q) { dayQSubj[q.id] = q.subject || '其他' })
+        } catch (e) { /* 单批失败不影响日记录主体 */ }
+      }
+      const WD = ['日', '一', '二', '三', '四', '五', '六']
+      const wdOf = ds => { const q = ds.split('-'); return '周' + WD[new Date(Date.UTC(+q[0], +q[1] - 1, +q[2])).getUTCDay()] }
+      const checkinSet = new Set(checkinDates)
+      const dayKeys = [...new Set([].concat(Object.keys(dayMap), checkinDates))].sort().reverse().slice(0, 90)
+      const mdD = ds => { const q = ds.split('-'); return (+q[1]) + '月' + (+q[2]) + '日' }
+      const days = dayKeys.map(function (k) {
+        const dm = dayMap[k] || { answers: 0, correct: 0, qids: new Set() }
+        const sc = {}
+        dm.qids.forEach(function (q) { const sj = dayQSubj[q]; if (sj) sc[sj] = (sc[sj] || 0) + 1 })
+        const subjects = Object.keys(sc).sort((x, y) => sc[y] - sc[x])
+        return {
+          key: k, label: mdD(k), range: wdOf(k), current: k === todayBJ,
+          answers: dm.answers, correct: dm.correct,
+          acc: dm.answers ? Math.round(dm.correct / dm.answers * 100) : 0,
+          checkins: checkinSet.has(k) ? 1 : 0,
+          subjects, subjectText: subjects.join(' · ')
+        }
+      })
+      checkinDates.forEach(function (d) {
+        const wk = weekKeyOf(d), tm = termOf(d)
+        const tk = tm.yStart + '-T' + tm.term, yk = String(tm.yStart)
+        ;[ [weeks, wk], [terms, tk], [years, yk] ].forEach(function (pair) {
+          put(pair[0], pair[1], b => { b.days.add(d) })
+        })
+      })
+      // 当前周/学期/学年即使暂无记录也展示
+      const ct = termOf(todayBJ)
+      ;[ [weeks, weekKeyOf(todayBJ)], [terms, ct.yStart + '-T' + ct.term], [years, String(ct.yStart)] ]
+        .forEach(function (pair) { if (!pair[0][pair[1]]) pair[0][pair[1]] = mk() })
+      const md = s => { const p = s.split('-'); return (+p[1]) + '月' + (+p[2]) + '日' }
+      const rows = (map, kind) => Object.keys(map).sort().reverse().map(function (k) {
+        const b = map[k]
+        let label = '', range = '', current = false
+        if (kind === 'week') {
+          const p = k.split('-'); const t = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); t.setUTCDate(t.getUTCDate() + 6)
+          label = md(k) + ' – ' + md(fmtD(t)); range = '周一至周日'; current = k === weekKeyOf(todayBJ)
+        } else if (kind === 'term') {
+          const ys = +k.split('-T')[0], t = +k.split('-T')[1]
+          label = ys + '–' + (ys + 1) + ' 学年 · 第' + (t === 1 ? '一' : '二') + '学期'
+          range = t === 1 ? (ys + '年9月1日 – ' + (ys + 1) + '年1月31日') : ((ys + 1) + '年2月1日 – ' + (ys + 1) + '年8月31日')
+          current = k === (ct.yStart + '-T' + ct.term)
+        } else {
+          const ys = +k
+          label = ys + '–' + (ys + 1) + ' 学年'
+          range = ys + '年9月 – ' + (ys + 1) + '年8月'
+          current = ys === ct.yStart
+        }
+        return {
+          key: k, label, range, current,
+          answers: b.answers, correct: b.correct,
+          acc: b.answers ? Math.round(b.correct / b.answers * 100) : 0,
+          checkins: b.days.size
+        }
+      })
+      const conquered = (wRes.data || []).filter(function (w) { return w.status === 'conquered' }).length
+      const cardPayload = {
+        summary: {
+          energy: Number(gm && gm.energy) || 0,
+          totalEarned: Number(gm && gm.total_earned) || 0,
+          streak: Number(gm && gm.streak) || 0,
+          conquered, totalAnswers, totalCheckinDays: checkinDates.length
+        },
+        days, weeks: rows(weeks, 'week'), terms: rows(terms, 'term'), years: rows(years, 'year')
+      }
+      await writeStudyCache({ cardAt: Date.now(), card: cardPayload })
+      return respond(event, Object.assign({ code: 0 }, cardPayload))
+    }
+
+    // ===== 学情详情：某个周/学期/学年区间的学科与知识点分析（学情卡点开记录进入）=====
+    // 入参 { kind: 'day'|'week'|'term'|'year', key }，key 与 studyCard 返回的行 key 一致（day 的 key 为 YYYY-MM-DD）。
+    // 口径与 studyCard 一致：未自评主观题不计；时间按北京时间日期。
+    if (action === 'studyDetail') {
+      const kind = String(p.kind || 'week')
+      const key = String(p.key || '')
+      const fmtD = t => t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0') + '-' + String(t.getUTCDate()).padStart(2, '0')
+      const addDays = (s, n) => { const q = s.split('-'); const t = new Date(Date.UTC(+q[0], +q[1] - 1, +q[2])); t.setUTCDate(t.getUTCDate() + n); return fmtD(t) }
+      let start = '', end = ''
+      if (kind === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(key)) { start = key; end = key }
+      else if (kind === 'week' && /^\d{4}-\d{2}-\d{2}$/.test(key)) { start = key; end = addDays(key, 6) }
+      else if (kind === 'term') {
+        const m = key.match(/^(\d{4})-T([12])$/)
+        if (!m) return respond(event, { code: -2, message: '学期参数不正确' })
+        if (m[2] === '1') { start = m[1] + '-09-01'; end = (+m[1] + 1) + '-01-31' } else { start = (+m[1] + 1) + '-02-01'; end = (+m[1] + 1) + '-08-31' }
+      } else if (kind === 'year' && /^\d{4}$/.test(key)) { start = key + '-09-01'; end = (+key + 1) + '-08-31' }
+      else return respond(event, { code: -2, message: '区间参数不正确' })
+
+      // 缓存命中直接返回（key 与学情卡行一致）
+      const detailKey = kind + ':' + key
+      const sdCache = await readStudyCache()
+      const sdHit = sdCache.details && sdCache.details[detailKey]
+      if (sdHit && sdHit.at && (Date.now() - Number(sdHit.at) < STUDY_TTL)) {
+        return respond(event, Object.assign({ code: 0, cached: true }, sdHit.data))
+      }
+      // 答题记录按区间在数据库侧先过滤：北京时间日期 ∈ [start,end] ⟺ UTC ∈ [(start-1)T16:00Z, endT16:00Z)
+      const startUTC = addDays(start, -1) + 'T16:00:00.000Z'
+      const endUTC = end + 'T16:00:00.000Z'
+      const [gmRes, aRes, wRes] = await Promise.all([
+        db.from('zx_gamification').select('checkin_dates').eq('student_id', me).limit(1),
+        db.from('zx_answer_record').select('answered_at,is_correct,needs_self_grade,self_graded,question_id')
+          .eq('student_id', me).gte('answered_at', startUTC).lt('answered_at', endUTC)
+          .order('answered_at', { ascending: false }).limit(5000),
+        db.from('zx_wrongbook').select('error_type,error_type_source,status,last_wrong_at')
+          .eq('student_id', me).limit(500)
+      ])
+      const subjMap = {}, tagMap = {}, tagAllMap = {}, dailyMap = {}
+      let answers = 0, correct = 0
+      const counted = []
+      const qidSet = new Set()
+      ;(aRes.data || []).forEach(function (a) {
+        if (a.needs_self_grade && !a.self_graded) return
+        if (!a.answered_at) return
+        const d = fmtD(new Date(new Date(a.answered_at).getTime() + 8 * 3600 * 1000))
+        if (d < start || d > end) return
+        answers++; if (a.is_correct) correct++
+        if (!dailyMap[d]) dailyMap[d] = { date: d, answers: 0, correct: 0 }
+        dailyMap[d].answers++; if (a.is_correct) dailyMap[d].correct++
+        counted.push(a)
+        if (a.question_id) qidSet.add(a.question_id)
+      })
+      // 题目只拉本区间真正答到的（旧实现扫全站 5000 行题目，是详情页慢的主因之一）
+      const qMap = {}
+      const qids = Array.from(qidSet)
+      for (let i = 0; i < qids.length; i += 200) {
+        const chunk = qids.slice(i, i + 200)
+        try {
+          const qr = await db.from('zx_questions').select('id,subject,knowledge_tags').in('id', chunk)
+          ;(qr.data || []).forEach(function (q) { qMap[q.id] = q })
+        } catch (e) { /* 单批失败不影响总览口径 */ }
+      }
+      counted.forEach(function (a) {
+        const q = qMap[a.question_id]
+        if (!q) return
+        const subj = q.subject || '其他'
+        if (!subjMap[subj]) subjMap[subj] = { subject: subj, answers: 0, correct: 0 }
+        subjMap[subj].answers++; if (a.is_correct) subjMap[subj].correct++
+        const tags = parseArr(q.knowledge_tags).map(x => String(x || '').trim()).filter(Boolean)
+        tags.forEach(function (tg) {
+          const tk = subj + '|' + tg
+          if (!tagMap[tk]) tagMap[tk] = { tag: tg, subject: subj, answers: 0, correct: 0 }
+          tagMap[tk].answers++; if (a.is_correct) tagMap[tk].correct++
+          if (!tagAllMap[tg]) tagAllMap[tg] = { tag: tg, subject: '全部', answers: 0, correct: 0 }
+          tagAllMap[tg].answers++; if (a.is_correct) tagAllMap[tg].correct++
+        })
+      })
+      const withAcc = o => Object.assign({}, o, { acc: o.answers ? Math.round(o.correct / o.answers * 100) : 0, wrong: o.answers - o.correct })
+      const subjects = Object.values(subjMap).map(withAcc).sort((x, y) => y.answers - x.answers)
+      const tagsBySubject = {}
+      Object.values(tagMap).map(withAcc).forEach(function (t) {
+        if (!tagsBySubject[t.subject]) tagsBySubject[t.subject] = []
+        tagsBySubject[t.subject].push(t)
+      })
+      Object.values(tagsBySubject).forEach(list => list.sort((x, y) => y.answers - x.answers))
+      const tagsAll = Object.values(tagAllMap).map(withAcc).sort((x, y) => y.answers - x.answers)
+      const daily = []
+      for (let d = start; d <= end; d = addDays(d, 1)) {
+        daily.push(dailyMap[d] || { date: d, answers: 0, correct: 0 })
+        if (daily.length > 400) break
+      }
+      const checkinDates = [...new Set(parseArr(gmRes.data && gmRes.data[0] && gmRes.data[0].checkin_dates).filter(function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x) }))]
+      const checkins = checkinDates.filter(d => d >= start && d <= end).length
+      // P0-1 错因分布：本周期新出错（last_wrong_at 落区间）按四分类计数 + 当前未攻克错因分布
+      const ET_LABEL = { knowledge: '知识性', method: '方法性', reading: '审题性', calc: '计算性' }
+      const normEt = t => (t === 'concept' ? 'knowledge' : (ET_LABEL[t] ? t : 'knowledge'))
+      const etPeriod = {}, etActive = {}
+      let etPeriodTotal = 0, etActiveTotal = 0
+      ;(wRes.data || []).forEach(function (w) {
+        const et = normEt(w.error_type)
+        if (w.status === 'active') { etActive[et] = (etActive[et] || 0) + 1; etActiveTotal++ }
+        if (w.last_wrong_at) {
+          const d = fmtD(new Date(new Date(w.last_wrong_at).getTime() + 8 * 3600 * 1000))
+          if (d >= start && d <= end) { etPeriod[et] = (etPeriod[et] || 0) + 1; etPeriodTotal++ }
+        }
+      })
+      const etList = m => ['knowledge', 'method', 'reading', 'calc'].map(t => ({ type: t, label: ET_LABEL[t], count: m[t] || 0 }))
+      const errorStats = {
+        period: etList(etPeriod), periodTotal: etPeriodTotal,
+        active: etList(etActive), activeTotal: etActiveTotal,
+        hints: [
+          ((etActive.reading || 0) >= 5) ? '审题性错题已积累 ' + etActive.reading + ' 道，建议做「圈关键词」训练：读题时圈出条件与问题再动笔。' : '',
+          ((etActive.calc || 0) >= 5) ? '计算性错题已积累 ' + etActive.calc + ' 道，建议每日 5 分钟限时口算，并在草稿纸上分步验算。' : ''
+        ].filter(Boolean)
+      }
+      // 日记录导航：前/后一个有打卡记录的日期（以 checkin_dates 为准，答题未完成打卡的日子可经日期选择器到达）
+      let dayNav = null
+      if (kind === 'day') {
+        const sorted = checkinDates.slice().sort()
+        let prev = null, next = null
+        sorted.forEach(function (d) { if (d < key) prev = d; if (d > key && next === null) next = d })
+        dayNav = { prev, next }
+      }
+      const detailPayload = {
+        kind, key, start, end, checkins, dayNav,
+        totals: { answers, correct, wrong: answers - correct, acc: answers ? Math.round(correct / answers * 100) : 0 },
+        subjects, tagsBySubject, tagsAll, daily, errorStats
+      }
+      // 写缓存：details 最多保留最近 12 个区间，避免 blob 膨胀
+      const details = Object.assign({}, sdCache.details || {})
+      details[detailKey] = { at: Date.now(), data: detailPayload }
+      const dkeys = Object.keys(details).sort((a, b) => (details[b].at || 0) - (details[a].at || 0))
+      dkeys.slice(24).forEach(k => { delete details[k] })
+      await writeStudyCache({ details })
+      return respond(event, Object.assign({ code: 0 }, detailPayload))
     }
 
     // ===== 周报：读取/生成（学生本人 or 已认领家长）=====

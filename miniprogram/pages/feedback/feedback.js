@@ -1,6 +1,7 @@
 // pages/feedback/feedback.js —— 用户反馈错题清单（管理员处理）
 // v1.9.11：修正弹窗改用与试卷校对页共用的 question-editor 组件，字段与全题型编辑器一致。
 const cloud = require('../../utils/cloud.js')
+const theme = require('../../utils/theme.js')
 const cloudStore = require('../../utils/cloudStore.js')
 
 const TYPE_LABELS = {
@@ -33,12 +34,14 @@ function decorate(f) {
 
 Page({
   data: {
+    themeClass: theme.rootClass(),
     checking: true, isAdmin: false, openid: '', hint: '',
     list: [],
     // 修正弹窗（组件化）
     editing: false, editId: '', editQuestion: null, busy: false
   },
-  onShow() { this.checkIdentity() },
+  onShow() {
+    this.setData({ themeClass: theme.rootClass() }); theme.applySystem(); this.checkIdentity() },
 
   checkIdentity() {
     this.setData({ checking: true })
