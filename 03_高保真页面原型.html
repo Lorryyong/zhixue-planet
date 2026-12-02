@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>智学星球 · 小程序高保真原型</title>
+<title>拾星手账 · 小程序高保真原型</title>
 <style>
   :root{
     --bg:#eef1f8; --panel:#ffffff; --ink:#1f2540; --muted:#8992ab;
-    --brand:#5b6cf6; --brand2:#8a5cf6; --mint:#22c7a9; --amber:#ffb020;
+    --brand:#6C5CE7; --brand2:#8B5CF6; --mint:#22c7a9; --amber:#ffb020;
     --red:#ff5c6c; --line:#ececf4; --soft:#f5f6fb;
   }
   *{box-sizing:border-box;margin:0;padding:0;-webkit-font-smoothing:antialiased}
@@ -20,7 +20,7 @@
   .nav .group{font-size:11px;color:var(--muted);letter-spacing:1px;margin:16px 10px 8px;font-weight:700}
   .nav button{display:flex;align-items:center;gap:10px;width:100%;border:none;background:transparent;padding:11px 12px;border-radius:10px;font-size:14px;color:#4a5170;cursor:pointer;text-align:left;transition:.18s;margin-bottom:2px}
   .nav button:hover{background:var(--soft)}
-  .nav button.active{background:linear-gradient(90deg,#eef0ff,#f6f0ff);color:var(--brand);font-weight:700}
+  .nav button.active{background:linear-gradient(90deg,#EFEBFF,#f6f0ff);color:var(--brand);font-weight:700}
   .nav button .ic{font-size:18px;width:22px;text-align:center}
 
   /* 预览区 */
@@ -52,14 +52,14 @@
   .avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--brand),var(--brand2));display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff}
   .card{background:#fff;border-radius:18px;padding:16px;box-shadow:0 6px 20px rgba(40,45,90,.06);margin-bottom:14px}
   .row{display:flex;align-items:center;gap:12px}
-  .tag{display:inline-block;font-size:11px;padding:3px 9px;border-radius:8px;background:#eef0ff;color:var(--brand);font-weight:600}
+  .tag{display:inline-block;font-size:11px;padding:3px 9px;border-radius:8px;background:#EFEBFF;color:var(--brand);font-weight:600}
   .tag.g{background:#e4faf4;color:#12987f}.tag.y{background:#fff3de;color:#c78310}.tag.r{background:#ffe9ec;color:#e04656}
-  .btn{border:none;border-radius:14px;padding:13px 18px;font-size:15px;font-weight:700;color:#fff;background:linear-gradient(90deg,var(--brand),var(--brand2));width:100%;cursor:pointer;box-shadow:0 8px 18px rgba(91,108,246,.3)}
-  .btn.ghost{background:#eef0ff;color:var(--brand);box-shadow:none}
+  .btn{border:none;border-radius:14px;padding:13px 18px;font-size:15px;font-weight:700;color:#fff;background:linear-gradient(90deg,var(--brand),var(--brand2));width:100%;cursor:pointer;box-shadow:0 8px 18px rgba(108,92,231,.3)}
+  .btn.ghost{background:#EFEBFF;color:var(--brand);box-shadow:none}
   .sec-t{font-size:15px;font-weight:800;margin:4px 0 12px;display:flex;align-items:center;gap:6px}
 
   /* 首页 */
-  .hero{background:linear-gradient(135deg,#5b6cf6,#8a5cf6);border-radius:22px;padding:20px;color:#fff;position:relative;overflow:hidden;margin-bottom:16px}
+  .hero{background:linear-gradient(135deg,#6C5CE7,#8B5CF6);border-radius:22px;padding:20px;color:#fff;position:relative;overflow:hidden;margin-bottom:16px}
   .hero .planet{position:absolute;right:-10px;top:-12px;font-size:120px;opacity:.28}
   .hero .lvl{font-size:12px;opacity:.85}
   .hero .name{font-size:20px;font-weight:800;margin:4px 0 12px}
@@ -77,7 +77,7 @@
   .task-item .go{font-size:12px;color:var(--brand);font-weight:700}
 
   /* 试卷中心 */
-  .upload{background:linear-gradient(135deg,#eef0ff,#f6f0ff);border:2px dashed #c3c9ff;border-radius:18px;padding:22px;text-align:center;margin-bottom:16px}
+  .upload{background:linear-gradient(135deg,#EFEBFF,#f6f0ff);border:2px dashed #c3c9ff;border-radius:18px;padding:22px;text-align:center;margin-bottom:16px}
   .upload .ic{font-size:38px}
   .upload b{display:block;margin:6px 0 3px;font-size:15px}
   .upload span{font-size:11px;color:var(--muted)}
@@ -169,7 +169,7 @@
 
 <!-- 导航 -->
 <aside class="nav">
-  <h1>🪐 智学星球</h1>
+  <h1>🪐 拾星手账</h1>
   <div class="sub">微信小程序 · 高保真原型 v1.0</div>
   <div class="group">学员端 · 核心闭环</div>
   <button class="active" data-p="home"><span class="ic">🏠</span>首页 · 今日打卡</button>
@@ -215,7 +215,7 @@
         </div>
         <div class="sec-t">📌 今日任务 <span class="tag">10 题</span></div>
         <div class="card">
-          <div class="task-item"><div class="ci" style="background:#eef0ff">🎯</div><div class="tx"><b>薄弱攻坚</b><span>全等三角形判定 · 6 题</span></div><div class="go">去练 ›</div></div>
+          <div class="task-item"><div class="ci" style="background:#EFEBFF">🎯</div><div class="tx"><b>薄弱攻坚</b><span>全等三角形判定 · 6 题</span></div><div class="go">去练 ›</div></div>
           <div class="task-item"><div class="ci" style="background:#ffe9ec">🔁</div><div class="tx"><b>错题重刷</b><span>今日到期 3 题 · 别再错啦</span></div><div class="go">去刷 ›</div></div>
           <div class="task-item"><div class="ci" style="background:#e4faf4">✅</div><div class="tx"><b>巩固练习</b><span>已掌握知识点 · 1 题</span></div><div class="go">完成 ›</div></div>
           <button class="btn" style="margin-top:14px">开始今日打卡 +20⚡</button>
@@ -310,7 +310,7 @@
               <line x1="130" y1="120" x2="224" y2="165"/><line x1="130" y1="120" x2="130" y2="220"/>
               <line x1="130" y1="120" x2="36" y2="165"/><line x1="130" y1="120" x2="36" y2="75"/>
             </g>
-            <polygon points="130,55 205,88 180,140 130,175 70,150 88,95" fill="rgba(91,108,246,.28)" stroke="#5b6cf6" stroke-width="2"/>
+            <polygon points="130,55 205,88 180,140 130,175 70,150 88,95" fill="rgba(108,92,231,.28)" stroke="#6C5CE7" stroke-width="2"/>
             <g font-size="10" fill="#8992ab" text-anchor="middle">
               <text x="130" y="14">全等三角形</text><text x="240" y="75">一次函数</text>
               <text x="240" y="172">二次函数</text><text x="130" y="236">一元二次方程</text>
@@ -365,7 +365,7 @@
         </div>
         <div class="menu">
           <div class="mi"><span class="ic">🔒</span>隐私与未成年人保护<span class="ar">›</span></div>
-          <div class="mi"><span class="ic">ℹ️</span>关于智学星球<span class="ar">›</span></div>
+          <div class="mi"><span class="ic">ℹ️</span>关于拾星手账<span class="ar">›</span></div>
         </div>
         <p class="hint">本产品为学习工具，不含付费学科培训</p>
       </section>

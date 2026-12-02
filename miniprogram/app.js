@@ -1,8 +1,11 @@
 // app.js
 const store = require('./utils/store.js')
+const theme = require('./utils/theme.js')
 
 App({
   onLaunch() {
+    // 0) 应用已保存的皮肤（黑底金字深色主题）——同步 tabBar/导航栏/窗口背景
+    try { theme.applySystem() } catch (e) {}
     // 埋点：启动事件（非阻塞，隐私设置默认关闭统计时不采集）
     try { require('./utils/track.js').event('app_launch', {}) } catch (e) {}
 
@@ -24,6 +27,8 @@ App({
       const auth = require('./utils/auth.js')
       auth.ensureStudentId()
     } catch (e) { /* 登录失败由各调用点兜底 */ }
+    // 4) 预热知识点字典（英语/数学/语文）：标签代码翻译与校对点选器都靠它，非阻塞
+    try { const kd = require('./utils/kdict.js'); kd.ALL_SUBJECTS.forEach(function (x) { kd.load(x) }) } catch (e) {}
   },
   onHide() {
     // 切后台时冲刷埋点缓冲，避免事件滞留
@@ -33,7 +38,7 @@ App({
   // 初始化失败时各方法会降级到本地 Demo，不影响基础浏览。
   initCloud() {
     if (!wx.cloud) {
-      console.info('[智学星球] 当前基础库不支持 wx.cloud，将使用本地 Demo')
+      console.info('[拾星手账] 当前基础库不支持 wx.cloud，将使用本地 Demo')
       return
     }
     try {
@@ -42,10 +47,10 @@ App({
         traceUser: true
       })
       this.globalData.cloudUploadReady = true
-      console.info('[智学星球] wx.cloud 已初始化（云函数调用 + 文件上传）')
+      console.info('[拾星手账] wx.cloud 已初始化（云函数调用 + 文件上传）')
     } catch (e) {
       this.globalData.cloudUploadReady = false
-      console.warn('[智学星球] wx.cloud 初始化失败，降级本地 Demo', e)
+      console.warn('[拾星手账] wx.cloud 初始化失败，降级本地 Demo', e)
     }
   },
   globalData: { cloudUploadReady: false }

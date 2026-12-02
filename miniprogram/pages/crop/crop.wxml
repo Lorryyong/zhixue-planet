@@ -1,0 +1,35 @@
+<!-- 手工裁剪图片：四边可拖动把手，裁剪完成后就地识别，再按序确认录入多道题 -->
+<view class="crop-page">
+  <view class="stage">
+    <!-- 显示用 canvas（2d），渲染图片 + 遮罩 + 裁剪框 + 四边把手 -->
+    <canvas type="2d" id="cropCanvas" class="crop-canvas"
+      bindtouchstart="onTouchStart" bindtouchmove="onTouchMove" bindtouchend="onTouchEnd" bindtouchcancel="onTouchEnd"></canvas>
+    <view wx:if="{{loading}}" class="loading-mask">图片加载中…</view>
+  </view>
+
+  <!-- 多题批量录入进度提示 -->
+  <view wx:if="{{batchMode}}" class="progress-bar">
+    <text class="prog-title">第 {{batchIndex}} / {{batchTotal}} 题</text>
+    <text class="prog-sub">框住一道题 → 完成后继续下一道</text>
+  </view>
+
+  <view class="tip-bar">
+    <view class="tip-line">拖动上 / 下 / 左 / 右把手调整裁剪范围，框住要识别的那道题</view>
+    <view class="tip-line sub">{{imgW && imgH ? '原图 ' + imgW + '×' + imgH + ' · ' : ''}}裁剪后交给 AI 识别并拆解</view>
+  </view>
+
+  <view class="actions">
+    <button class="btn ghost" bindtap="onCancel">{{batchMode ? '结束录入' : '取消'}}</button>
+    <button class="btn ghost" bindtap="onReset">重置</button>
+    <button class="btn primary" bindtap="onConfirm" disabled="{{busy}}">{{busy ? '处理中…' : (batchMode ? '完成并识别本题' : '完成裁剪')}}</button>
+  </view>
+
+  <!-- AI 处理等待提示框：点击完成裁剪后弹出，提示用户等待 AI 处理 -->
+  <view wx:if="{{aiWaiting}}" class="ai-mask" catchtouchmove="noop">
+    <view class="ai-dialog">
+      <view class="ai-spinner"></view>
+      <view class="ai-title">AI 正在识别这道题…</view>
+      <view class="ai-desc">正在裁剪区域并拆解题目与答案，请稍候片刻，不要退出当前页面</view>
+    </view>
+  </view>
+</view>

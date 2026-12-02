@@ -1,78 +1,27 @@
 {
-  "$schema": "https://static.cloudbase.net/cli/cloudbaserc.schema.json",
   "envId": "progressive-zupu-d8eb6lsc7ee9feb",
   "functionRoot": "cloudfunctions",
   "functions": [
     {
-      "name": "login",
-      "runtime": "Nodejs20.19",
-      "entry": "index.main",
-      "installDependency": true
-    },
-    {
-      "name": "recognize",
-      "runtime": "Nodejs20.19",
-      "entry": "index.main",
+      "name": "reminderSend",
       "timeout": 60,
-      "memorySize": 512,
-      "installDependency": true
-    },
-    {
-      "name": "composeTask",
       "runtime": "Nodejs20.19",
-      "entry": "index.main",
-      "installDependency": true
+      "handler": "index.main",
+      "triggers": [
+        { "name": "dailyReminder1830", "type": "timer", "config": "0 30 18 * * * *" }
+      ]
     },
-    {
-      "name": "submitAnswer",
-      "runtime": "Nodejs20.19",
-      "entry": "index.main",
-      "installDependency": true
-    },
-    {
-      "name": "importQuestions",
-      "runtime": "Nodejs20.19",
-      "entry": "index.main",
-      "timeout": 60,
-      "memorySize": 512,
-      "installDependency": true
-    },
-    {
-      "name": "trackEvent",
-      "runtime": "Nodejs20.19",
-      "entry": "index.main",
-      "installDependency": true
-    },
-    {
-      "name": "parent",
-      "runtime": "Nodejs20.19",
-      "entry": "index.main",
-      "installDependency": true
-    },
-    {
-      "name": "radarData",
-      "runtime": "Nodejs20.19",
-      "entry": "index.main",
-      "installDependency": true
-    },
-    {
-      "name": "farm",
-      "runtime": "Nodejs20.19",
-      "entry": "index.main",
-      "timeout": 60,
-      "installDependency": true
-    },
-    {
-      "name": "feedback",
-      "runtime": "Nodejs20.19",
-      "entry": "index.main",
-      "installDependency": true
-    },
-    {
-      "name": "adminAuth",
-      "runtime": "Nodejs20.19",
-      "entry": "index.main",
-      "installDependency": true
-    }
+    { "name": "adminAuth", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "aiProbe", "timeout": 120, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "composeTask", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "farm", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "feedback", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "importQuestions", "timeout": 120, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "login", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "parent", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "radarData", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "recognize", "timeout": 120, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "submitAnswer", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "trackEvent", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" }
   ]
 }

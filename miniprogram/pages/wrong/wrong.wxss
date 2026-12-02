@@ -1,37 +1,123 @@
-/* 纵向筛选面板：每个维度一行、选项平铺 */
-.filter-panel{background:#fff;border-radius:24rpx;padding:8rpx 24rpx 12rpx;margin:8rpx 0 16rpx;box-shadow:0 8rpx 30rpx rgba(40,45,90,.06)}
-.frow{display:flex;align-items:flex-start;gap:18rpx;padding:18rpx 0;border-bottom:2rpx solid #f0f1f6}
-.frow:last-child{border-bottom:none}
-.frow-lb{flex-shrink:0;width:76rpx;font-size:25rpx;font-weight:700;color:#3a4060;line-height:48rpx}
-.chips{display:flex;flex-wrap:wrap;gap:12rpx;flex:1;min-width:0}
-.chip{padding:10rpx 22rpx;border-radius:18rpx;background:#f0f2f8;color:#6a7192;font-size:23rpx;line-height:28rpx;white-space:nowrap}
-.chip.on{background:linear-gradient(90deg,var(--brand),var(--brand2));color:#fff;font-weight:700}
-.filter-reset{font-size:23rpx;color:#5b6cf6;text-align:right;margin:-6rpx 4rpx 14rpx}
-.card.list{padding:16rpx}
-.wrong-item{background:#fff;border-radius:24rpx;padding:26rpx;margin-bottom:20rpx;border:2rpx solid var(--line)}
-.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14rpx}
-.subject-line{font-size:21rpx;color:#8b93b3;margin-bottom:8rpx}
-.stem{font-size:26rpx;line-height:1.5;color:#3b4160}
-.meta{display:flex;justify-content:space-between;align-items:center;margin-top:20rpx;font-size:22rpx;color:var(--muted)}
-.dots{display:flex;gap:8rpx;align-items:center}
-.dot{width:16rpx;height:16rpx;border-radius:50%;background:var(--line);display:inline-block}
-.dot.done{background:var(--mint)}
-.detail-hint{font-size:21rpx;color:#5b6cf6;text-align:right;margin-top:12rpx}
-/* 详情解析弹窗 */
-.mask{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(20,24,45,.5);z-index:100;display:flex;align-items:center;justify-content:center;padding:32rpx}
-.dialog{background:#fff;border-radius:28rpx;width:100%;max-height:86vh;overflow-y:auto;padding:32rpx}
-.dlg-h{font-size:32rpx;font-weight:800;display:flex;justify-content:space-between;align-items:center;margin-bottom:20rpx;position:sticky;top:0;background:#fff;z-index:2;padding-bottom:12rpx}
-.dlg-x{font-size:32rpx;color:var(--muted);padding:0 10rpx}
-.d-tags{display:flex;flex-wrap:wrap;gap:10rpx;margin-bottom:16rpx}
-.d-tags.kp{margin-top:16rpx}
-.d-tags .qt{background:#fff0e6;color:#e08a3c}
-.d-tags .origin{background:#eef4ff;color:#4a72c4}
-.d-stem{font-size:28rpx;line-height:1.6;color:#2b3050;font-weight:600;margin-bottom:16rpx}
-.d-opts{font-size:25rpx;color:#4a5170;line-height:1.9;background:#f7f8fd;border-radius:14rpx;padding:16rpx 20rpx}
-.d-answer{font-size:26rpx;line-height:1.6;margin-top:16rpx;color:#3b4160}
-.d-answer .ans{color:#12987f;font-weight:700}
-.d-line{font-size:24rpx;line-height:1.6;color:#5a6180;margin-top:8rpx}
-.d-analysis{background:#f0f7ff;border-radius:16rpx;padding:20rpx;margin-top:20rpx}
-.d-analysis-t{font-size:26rpx;font-weight:800;color:#3a72c4;margin-bottom:10rpx}
-.d-analysis-c{font-size:25rpx;line-height:1.7;color:#2b3a55;word-break:break-all}
-.d-stat{font-size:22rpx;color:#8b93b3;margin-top:16rpx;text-align:center}
+/* 错题本 · 现代风 v2：科目栏全页一处、分布 Top5 折叠、清单分段控件、详情底部弹层 */
+.rail{white-space:nowrap;margin-bottom:20rpx}
+.chip{display:inline-block;padding:13rpx 28rpx;border-radius:999rpx;background: var(--soft);color:var(--ink);font-size:25rpx;font-weight:600;margin-right:12rpx}
+.chip.on{background:var(--brand);color:#fff}
+.err-rail{margin:18rpx 0 10rpx}
+/* 筛选结果条：统一口径的题数展示 */
+.filter-summary{display:flex;align-items:center;justify-content:space-between;font-size:23rpx;color:var(--muted);padding:4rpx 4rpx 16rpx}
+.filter-clear{color:var(--brand);font-weight:600}
+
+/* 分布卡 */
+.dist-card{background: var(--card);border-radius:28rpx;box-shadow:0 10rpx 30rpx rgba(40,45,90,.06);padding:26rpx 28rpx;margin-bottom:34rpx;display:flex;flex-direction:column;align-items:center}
+.dc-head{align-self:stretch;display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6rpx}
+.dc-t{font-size:30rpx;font-weight:800;color:var(--ink)}
+.dc-s{font-size:23rpx;color:var(--muted)}
+.dc-scope{align-self:stretch;font-size:22rpx;color:#9aa1bf;line-height:1.5;margin:2rpx 0 4rpx}
+.dist-radar{width:300px;height:290px}
+.dist-rows{align-self:stretch;margin-top:10rpx}
+.dist-row{display:flex;align-items:center;gap:14rpx;padding:10rpx 8rpx;border-radius:12rpx}
+.dist-row-on{background:#fff0f2}
+/* 知识点名称完整显示：允许换行，不再强行单行省略号 */
+.dist-name{width:210rpx;font-size:24rpx;color:var(--ink);line-height:1.35;white-space:normal;word-break:break-all}
+.dist-bar{flex:1;height:14rpx;background: var(--soft);border-radius:99rpx;overflow:hidden}
+.dist-fill{height:100%;background:linear-gradient(90deg,#ff8a9b,#ff5c6c);border-radius:99rpx}
+.dist-cnt{font-size:23rpx;color:var(--muted);width:72rpx;text-align:right;flex-shrink:0}
+.dist-more{text-align:center;font-size:24rpx;color:var(--brand);padding:14rpx 0 4rpx}
+.hint{font-size:24rpx;color:var(--muted);text-align:center;padding:30rpx 0;line-height:1.6}
+
+/* 清单头与控件 */
+.sec-row{display:flex;align-items:baseline;justify-content:space-between;margin:2rpx 0 18rpx}
+.sec-t2{font-size:31rpx;font-weight:800;color:var(--ink)}
+.sec-sub{font-size:23rpx;font-weight:500;color:var(--muted)}
+.export-link{font-size:25rpx;color:var(--brand);font-weight:600}
+.list-review{margin-top:-4rpx;margin-bottom:22rpx}
+.seg{display:flex;background: var(--soft);border-radius:999rpx;padding:6rpx}
+.seg-i{flex:1;text-align:center;font-size:25rpx;font-weight:600;color:#6a7192;padding:13rpx 0;border-radius:999rpx}
+.seg-i.on{background: var(--card);color:var(--ink);font-weight:800;box-shadow:0 4rpx 14rpx rgba(40,45,90,.10)}
+
+/* 清单 */
+.list-card{background: var(--card);border-radius:28rpx;box-shadow:0 10rpx 30rpx rgba(40,45,90,.06);padding:6rpx 28rpx}
+.wrong-item{display:flex;gap:18rpx;align-items:flex-start;padding:24rpx 0;border-bottom:2rpx solid var(--line)}
+.wrong-item:last-child{border-bottom:none}
+.wi-ic{width:72rpx;height:72rpx;border-radius:22rpx;display:flex;align-items:center;justify-content:center;font-size:34rpx;flex-shrink:0}
+.wi-main{flex:1;min-width:0}
+/* 题干行高充足、公式可读 */
+.wi-stem{font-size:27rpx;font-weight:600;color:var(--ink);line-height:1.65;white-space:normal;word-break:break-word}
+/* 卡片知识点标签 */
+.wi-tags{display:flex;flex-wrap:wrap;gap:8rpx;margin-top:8rpx}
+.wi-tag{font-size:21rpx;color:#6C5CE7;background:#EFEBFF;border-radius:8rpx;padding:3rpx 12rpx}
+.wi-meta{display:flex;align-items:center;gap:8rpx;font-size:22rpx;color:var(--muted);margin-top:10rpx;flex-wrap:wrap}
+.et-dot{width:12rpx;height:12rpx;border-radius:50%;flex-shrink:0}
+.wi-meta .dots{display:inline-flex;gap:6rpx;margin-left:6rpx}
+.wi-meta .dot{width:14rpx;height:14rpx;border-radius:50%;background:#e3e5f0}
+.wi-meta .dot.done{background:var(--brand)}
+.wi-side{display:flex;flex-direction:column;align-items:flex-end;gap:14rpx;flex-shrink:0}
+.pill{flex-shrink:0;font-size:21rpx;font-weight:700;border-radius:999rpx;padding:6rpx 18rpx;margin-top:4rpx}
+.pill.due{background:#fff3de;color:#c78310}
+.pill.done{background:#e4faf4;color:#12987f}
+.pill.todo{background: var(--soft);color:#8a90a8}
+/* 卡片快捷练习入口 */
+.wi-redo{font-size:21rpx;font-weight:600;color:var(--brand);padding:6rpx 12rpx;border:2rpx solid #dfe2f5;border-radius:999rpx}
+.wi-redo.disabled{opacity:.5}
+
+/* ===== 详情底部弹层 · v1.9.51 视觉层级重构 =====
+   主线：题干（最大）→ 看解析引导 → 原地展开答案/解析 → 错因/状态（降噪）→ 唯一行动区 */
+.mask{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(18,20,38,.64);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);z-index:50;display:flex;align-items:flex-end}
+.dialog{background: var(--card);width:100%;border-radius:28rpx 28rpx 0 0;padding:32rpx 32rpx 0;box-sizing:border-box;max-height:88vh;overflow-y:auto}
+.dlg-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:20rpx}
+.dlg-t{font-size:34rpx;font-weight:800;color:var(--ink)}       /* 层级 1：标题 */
+.dlg-x{font-size:30rpx;color:var(--muted);padding:8rpx 12rpx}
+
+/* 头部元信息：学科·题型 + 知识点标签，同行紧凑排布 */
+.d-meta{display:flex;align-items:center;flex-wrap:wrap;gap:14rpx}
+.d-sub{font-size:24rpx;font-weight:600;color:var(--muted)}
+.d-tags{display:flex;flex-wrap:wrap;gap:10rpx}
+.ktag{font-size:21rpx;background:#EFEBFF;color:var(--brand);border-radius:8rpx;padding:5rpx 14rpx;font-weight:600}
+/* 来源：弱化为浅色小字，最多两行省略，不抢首屏 */
+.d-origin{font-size:19rpx;color:#b7bbcf;line-height:1.55;margin-top:10rpx;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* 层级 2：题干——全弹层最大字号，先独立回忆 */
+.d-stem{font-size:40rpx;font-weight:800;color:var(--ink);line-height:1.6;margin-top:24rpx;word-break:break-word}
+.d-opts{margin-top:18rpx;font-size:27rpx;color:#4a4f6e;line-height:1.9}
+
+/* 核心交互引导：看解析（实心主按钮观感），展开后变为浅色「收起解析」 */
+.d-hint{margin-top:28rpx;text-align:center;font-size:28rpx;font-weight:700;color:#fff;background:var(--brand);border-radius:18rpx;padding:26rpx 20rpx;box-shadow:0 8rpx 22rpx rgba(108,92,231,.24)}
+.d-hint.on{background:#EFEBFF;color:var(--brand);box-shadow:none}
+
+/* 原地平滑展开：淡入 + 轻微上移 */
+.d-reveal{margin-top:20rpx;animation:revealIn .28s ease-out}
+@keyframes revealIn{from{opacity:0;transform:translateY(-12rpx)}to{opacity:1;transform:translateY(0)}}
+.d-answer{background:#e9f8f3;border-radius:16rpx;padding:18rpx 20rpx;font-size:27rpx;font-weight:700;color:#0e8a70;line-height:1.65}
+.d-points{background:var(--soft);border-radius:16rpx;padding:16rpx 20rpx;font-size:23rpx;color:#4a4f6e;line-height:1.6;margin-top:14rpx}
+.d-analysis{background:#fffaf0;border:2rpx solid #ffe3ae;border-radius:16rpx;padding:20rpx;margin-top:14rpx}
+.d-analysis-t{font-size:25rpx;font-weight:800;color:#c78310;margin-bottom:8rpx}
+.d-analysis-c{font-size:26rpx;color:var(--ink);line-height:1.75}
+
+/* 降噪：错因收紧为紧凑辅助选择条 */
+.d-errbar{display:flex;align-items:center;flex-wrap:wrap;gap:12rpx;margin-top:28rpx}
+.d-errbar-t{font-size:21rpx;color:#9aa1bf;flex-shrink:0}
+.d-errtype-chips{display:flex;flex-wrap:wrap;gap:10rpx}
+.etchip{font-size:21rpx;font-weight:600;color:#6a7192;background: var(--soft);border-radius:999rpx;padding:9rpx 20rpx}
+.etchip.on{background:var(--brand);color:#fff}
+/* 掌握状态：一行浅色说明，与操作按钮区分 */
+.d-stat{font-size:21rpx;color:#a2a8bf;margin-top:16rpx;text-align:center}
+.dlg-btn{margin-top:24rpx}
+
+/* 扁平图标 */
+.wi-ic .ic-img{width:38rpx;height:38rpx}
+
+/* 快速复习入口 */
+.review-entry{display:flex;align-items:center;gap:20rpx;background:linear-gradient(90deg,#6C5CE7,#8B5CF6);border-radius:32rpx;padding:28rpx 30rpx;margin-bottom:24rpx;box-shadow:0 12rpx 30rpx rgba(108,92,231,.28)}
+.photo-entry{display:flex;align-items:center;gap:20rpx;background: var(--card);border:2rpx solid #e6e8f2;border-radius:32rpx;padding:26rpx 30rpx;margin-bottom:24rpx}
+.photo-entry .re-t{color: var(--ink)}
+.photo-entry .re-s{color:#8992ab}
+.photo-entry .re-go{color:#6C5CE7}
+/* 唯一行动区：练同类题（文案已精简，一行显示），底部留足安全区不与导航挤压 */
+.dlg-btn.similar{background:#EFEBFF;color:#6C5CE7;margin-top:24rpx;width:100%;white-space:nowrap;font-size:27rpx;padding:26rpx 12rpx;letter-spacing:0}
+.dlg-safe{height:calc(40rpx + env(safe-area-inset-bottom))}
+.re-main{flex:1;min-width:0}
+.re-t{font-size:31rpx;font-weight:800;color:#fff}
+.re-s{font-size:23rpx;color:rgba(255,255,255,.82);margin-top:6rpx}
+.re-go{font-size:27rpx;font-weight:700;color:#fff;background:rgba(255,255,255,.2);border-radius:999rpx;padding:12rpx 24rpx;flex-shrink:0}
+.review-done{background:linear-gradient(90deg,#b8bdd0,#c8c6d8);box-shadow:none}
+.review-done .re-go{background:rgba(255,255,255,.28)}

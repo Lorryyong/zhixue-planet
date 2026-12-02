@@ -1,15 +1,40 @@
 const store = require('../../utils/store.js')
+const theme = require('../../utils/theme.js')
 const cloudStore = require('../../utils/cloudStore.js')
 const cloud = require('../../utils/cloud.js')
 const qt = require('../../utils/questionTypes.js')
 const track = require('../../utils/track.js')
+const poster = require('../../utils/poster.js')
 const badges = require('../../utils/badges.js')
 
 Page({
-  data: { loading: true, cloudMode: false, makeupDate: '' },
+  data: {
+    themeClass: theme.rootClass(),
+    loading: true, combo: 0, shownEnergy: 0, cloudMode: false, makeupDate: '',
+    // P0-1 错因四分类（答错后点选，帮系统对症排复习）
+    errType: '',
+    // 【P4】AI 错因建议：主观题 AI 判分答错时预选并标注「AI 猜测」，确认前不落库
+    aiErrType: '', aiErrPending: false,
+    errTypeOptions: [
+      { v: 'knowledge', label: '知识性·没掌握' },
+      { v: 'method', label: '方法性·思路错' },
+      { v: 'reading', label: '审题性·看错漏看' },
+      { v: 'calc', label: '计算性·算错了' }
+    ]
+  }
+  ,
+  onShow() {
+    this.setData({ themeClass: theme.rootClass() }); theme.applySystem();
+  },
   onLoad(options) {
     const md = options && /^\d{4}-\d{2}-\d{2}$/.test(options.makeupDate || '') ? options.makeupDate : ''
     this.setData({ makeupDate: md })
+    // 预热 submitAnswer 云函数：首题提交慢主要是函数冷启动（实测冷启一题近 3 秒，后续毫秒级）。
+    // 进入答题页先空跑一次（不带 questionId，服务端校验即返回、不写任何数据），
+    // 用用户读第一题的时间把容器热起来，首题提交就不再久等。
+    if (cloud.isCloudReady()) {
+      try { cloud.call('submitAnswer', {}).catch(() => {}) } catch (e) {}
+    }
     this.ensureTask().then(() => this.refresh())
   },
 
@@ -37,7 +62,7 @@ Page({
           this.setData({ loading: false, empty: true, emptyMsg: e.message || '本科目暂无可用题目' })
           return
         }
-        console.warn('[智学星球] 云端组卷失败，降级本地', e)
+        console.warn('[拾星手账] 云端组卷失败，降级本地', e)
       }
     }
     // 仅当云端不可用时才走本地降级，且按当前科目过滤，避免跨科错题混入
@@ -52,11 +77,15 @@ Page({
       this.setData({ loading: false, empty: true })
       return
     }
-    if (t.status === 'done') {
+    const idx = t.idx || 0
+    // 任务已完成时：若当前题（最后一题）刚提交完、结果还没展示，先展示该题对错与解析，
+    // 用户点「完成打卡 →」才进结束页；没有待展示结果时（如下次重新进入）才直接显示结束页。
+    // 云端模式下最后一题提交后 taskProgress.finished 会立刻把本地状态置 done，
+    // 旧逻辑在这里直接跳结束页，最后一题的解析永远看不到——此为该 bug 根因。
+    if (t.status === 'done' && !(t.results || [])[idx]) {
       this.setData({ loading: false, empty: false, done: true, last: s.lastQuiz })
       return
     }
-    const idx = t.idx || 0
     const q = s.questions.find(x => x.id === t.questionIds[idx])
     if (!q) {
       this.setData({ loading: false, empty: true })
@@ -120,6 +149,10 @@ Page({
       stem: q.stem, opts, blankCount,
       correctText,
       showFb: !!res, correct: res ? res.correct : false,
+      // 【P4】有 AI 错因建议时预选建议项（标注「AI 猜测」，确认才落库）；否则沿用错题本现有错因
+      errType: (res && !res.correct) ? (res.errorSuggestion || (function () { const w = s.wrongbook.find(x => x.questionId === q.id); const et = w ? (w.errorType || '') : ''; return et === 'concept' ? 'knowledge' : et })()) : '',
+      aiErrType: (res && !res.correct && res.errorSuggestion) ? res.errorSuggestion : '',
+      aiErrPending: !!(res && !res.correct && res.errorSuggestion),
       gradedBy: res ? (res.gradedBy || 'auto') : '',
       aiComment: res ? (res.aiComment || '') : '',
       scoreText: (res && res.score != null && res.maxScore) ? (res.score + '/' + res.maxScore) : '',
@@ -191,12 +224,27 @@ Page({
       answer = this.data.textAnswer
     }
     this.setData({ submitting: true })
+    // 【A 提速】云端模式 + 客观题：先本地判题立即反馈，云端落账转后台异步。
+    // 硬边界：先行反馈只展示对错，不带任何能量数字；能量只认云端返回的 granted（由 cloudStore 累加）。
+    const qObj = s.questions.find(x => x.id === qid)
+    if (this.data.cloudMode && qObj && qt.isObjective(qt.normalizeType(qObj.q_type))) {
+      const pre = cloudStore.preJudge(qid, answer)
+      if (pre) {
+        this.setData({ submitting: false })
+        track.event('answer_submit', { q_type: this.data.qType, correct: pre.correct, fromCloud: true })
+        this.refresh()
+        this._feedbackFx(pre.correct)
+        wx.showToast({ title: pre.correct ? '答对了' : '答错，已加入错题本', icon: 'none' })
+        this._pendingSubmit = this._submitInBackground(qid, answer, pre.correct)
+        return
+      }
+    }
     let r
     if (this.data.cloudMode) {
       try {
         r = await cloudStore.submitAnswer(qid, answer)
       } catch (e) {
-        console.warn('[智学星球] 云端提交失败，降级本地', e)
+        console.warn('[拾星手账] 云端提交失败，降级本地', e)
         r = store.submitAnswer(s, qid, answer)
         this.setData({ cloudMode: false })
       }
@@ -208,12 +256,118 @@ Page({
 
     // 主观题 AI 不可用 → 弹自评对话框
     if (r && r.needSelfGrade) {
-      this.setData({ needSelf: true, selfRef: r.reference, selfPoints: r.scoring_points || [], selfQid: qid, selfAnswer: answer })
+      const pts = r.scoring_points || []
+      this.setData({
+        needSelf: true, selfRef: r.reference, selfPoints: pts, selfQid: qid, selfAnswer: answer,
+        selfChecked: pts.map(() => false), selfGot: 0, selfTotalScore: pts.reduce((a, x) => a + (Number(x && x.score) || 0), 0)
+      })
       return
     }
     this.refresh()
+    this._feedbackFx(!!(r && r.correct))
     wx.showToast({ title: r.correct ? '答对了 +2⚡' : '答错，已加入错题本', icon: 'none' })
     this.showNewBadges(r && r.newBadges)
+  },
+
+  // 【A 提速】后台落账：云端返回后对账——correct 不一致时以云端为准纠正展示（罕见，
+  // 仅标准答案被管理员中途修改时发生）；落账失败自动重试一次，再失败按旧规矩本地
+  // 落账兜底 + 本场切本地模式，保证已先行展示的题目不丢账（云端有幂等查重，重试安全）。
+  // 返回的 Promise 在「云端落账成功或本地兜底完成」后才 resolve，最后一题完成页会等它，
+  // 确保完成页能量/攻克数是云端结算后的最终值。
+  async _submitInBackground(qid, answer, preCorrect) {
+    let r = null
+    try {
+      r = await cloudStore.submitAnswer(qid, answer)
+    } catch (e1) {
+      try { r = await cloudStore.submitAnswer(qid, answer) } catch (e2) { r = null }
+    }
+    // 已进完成页（最后一题结算超时兜底先行进入）后，迟到的落账结果只落账、不再动 UI：
+    // 否则迟到的 refresh 会把用户从完成页拽回题目页、迟到的 toast/徽章弹窗也会叠在完成页上。
+    const uiAlive = !this._finishEntered
+    if (!r) {
+      const s = store.getState()
+      const lr = store.submitAnswer(s, qid, answer)
+      if (uiAlive) {
+        this.setData({ cloudMode: false })
+        wx.showToast({ title: '网络异常，已本地记录', icon: 'none' })
+      }
+      return lr
+    }
+    if (!r.needSelfGrade && uiAlive) {
+      const t = (store.getState() || {}).dailyTask
+      const stillHere = t && t.questionIds && t.questionIds[t.idx || 0] === qid
+      if (r.correct !== preCorrect) {
+        // 以云端为准纠正：结果记录已由 cloudStore 覆盖，这里只纠正仍停留在本题时的展示
+        if (stillHere) {
+          this.refresh()
+          this._feedbackFx(r.correct)
+          wx.showToast({ title: r.correct ? '更正：以云端判分答对' : '更正：以云端判分答错', icon: 'none' })
+        }
+      } else if (stillHere) {
+        this.refresh() // 补显云端回填的掌握度增减
+      }
+    }
+    if (uiAlive) this.showNewBadges(r && r.newBadges)
+    return r
+  },
+
+  // 即时反馈体感：答对轻震、答错重震；连对计数（≥2 显示）
+  _feedbackFx(correct) {
+    try { wx.vibrateShort({ type: correct ? 'light' : 'heavy' }) } catch (e) {}
+    this._combo = correct ? (this._combo || 0) + 1 : 0
+    this.setData({ combo: this._combo })
+  },
+
+  // 打卡分享卡：今日成绩海报
+  shareDone() {
+    const s = store.getState()
+    const last = this.data.last || {}
+    const g = s.gamification || {}
+    const subj = (s.dailyTask && s.dailyTask.subject) || ''
+    poster.shareCanvasImage(this, 'shareCanvas', {
+      title: '今日打卡完成' + (subj ? ' · ' + subj : ''),
+      big: (last.correct || 0) + '/' + (last.total || 0),
+      bigLabel: '答对题数',
+      lines: [
+        ['获得能量', '+' + (last.energy || 0)],
+        ['攻克错题', (last.conquered || 0) + ' 道'],
+        ['连续打卡', (g.streak || 0) + ' 天'],
+        ['当前等级', 'Lv.' + (g.level || 1)]
+      ],
+      footer: '拾星手账 · 每天摘一颗星'
+    })
+  },
+
+  // 完成页能量数字滚动
+  _animateEnergy(target) {
+    const end = Number(target) || 0
+    if (end <= 0) { this.setData({ shownEnergy: end }); return }
+    let cur = 0
+    const step = Math.max(1, Math.round(end / 18))
+    const timer = setInterval(() => {
+      cur += step
+      if (cur >= end) { cur = end; clearInterval(timer) }
+      this.setData({ shownEnergy: cur })
+    }, 40)
+  },
+
+  // P0-1：答错后点选错因（可选，不选保留系统推断）；云端落库，本地模式写本地错题本
+  // 【P4】AI 预选待确认：点中建议项本身 = 确认 AI 建议（source='ai'）；改选其他项 = 学生自选（'self'）
+  async pickErrorType(e) {
+    const v = e.currentTarget.dataset.v
+    if (!v) return
+    const qid = this.data.currentQId
+    const aiPending = this.data.aiErrPending
+    const isAiConfirm = aiPending && v === this.data.aiErrType
+    if (!aiPending && v === this.data.errType) return
+    this.setData({ errType: v, aiErrPending: false })
+    if (this.data.cloudMode) {
+      try { await cloudStore.setErrorType(qid, v, isAiConfirm ? 'ai' : 'self') } catch (err) { /* 保存失败不打断答题 */ }
+    } else {
+      const s = store.getState()
+      const w = s.wrongbook.find(x => x.questionId === qid)
+      if (w) { w.errorType = v; w.errorTypeSource = 'self'; store.saveState(s) }
+    }
   },
 
   // 新解锁徽章弹窗（不打断答题节奏）
@@ -230,7 +384,38 @@ Page({
     })
   },
 
-  // 学生自评（AI 判分失败兜底）
+  // 得分点自评：逐项勾选「我答到了」，按各点分值加权算比例提交（云端 ≥60% 记答对、按比例记分）
+  togglePoint(e) {
+    const i = Number(e.currentTarget.dataset.i)
+    const checked = (this.data.selfChecked || []).slice()
+    checked[i] = !checked[i]
+    const got = (this.data.selfPoints || []).reduce((a, x, ix) => a + (checked[ix] ? (Number(x && x.score) || 0) : 0), 0)
+    this.setData({ selfChecked: checked, selfGot: got })
+  },
+
+  async selfGradePoints() {
+    const pts = this.data.selfPoints || []
+    const checked = this.data.selfChecked || []
+    const totalScore = pts.reduce((a, x) => a + (Number(x && x.score) || 0), 0)
+    let ratio
+    if (totalScore > 0) ratio = (this.data.selfGot || 0) / totalScore
+    else ratio = pts.length ? checked.filter(Boolean).length / pts.length : 0
+    let r
+    try {
+      r = await cloudStore.submitAnswer(this.data.selfQid, this.data.selfAnswer, ratio)
+    } catch (err) {
+      wx.showToast({ title: '提交失败，请重试', icon: 'none' })
+      return
+    }
+    this.setData({ needSelf: false })
+    this.refresh()
+    const correct = ratio >= 0.6
+    this._feedbackFx(correct)
+    wx.showToast({ title: correct ? '已记录：自评达标 +2⚡' : '已记录：自评未达标', icon: 'none' })
+    this.showNewBadges(r && r.newBadges)
+  },
+
+  // 学生自评（AI 判分失败兜底；无得分点时用二值按钮）
   async selfGrade(e) {
     const correct = e.currentTarget.dataset.v === '1'
     let r
@@ -242,17 +427,42 @@ Page({
     }
     this.setData({ needSelf: false })
     this.refresh()
+    this._feedbackFx(correct)
     wx.showToast({ title: correct ? '已记录：自评答对 +2⚡' : '已记录：自评答错', icon: 'none' })
     this.showNewBadges(r && r.newBadges)
   },
 
-  nextQ() {
-    const s = store.getState()
-    const t = s.dailyTask
-    if ((t.idx || 0) + 1 >= t.questionIds.length) {
+  async nextQ() {
+    const s0 = store.getState()
+    const t0 = s0 && s0.dailyTask
+    if (!t0 || !t0.questionIds || !t0.questionIds.length) return
+    if ((t0.idx || 0) + 1 >= t0.questionIds.length) {
+      // 【A 提速】最后一题：完成页的能量滚动与攻克数只认云端落账结果，
+      // 等后台落账（含重试/本地兜底）完成后再结算展示；但等待必须有超时兜底——
+      // 云端调用一旦挂死（承诺永不 settle），超时后按本地既有口径进完成页：
+      // 能量以云端已回的 granted 累计为准，未回部分不估算（finishTask 云端分支正是此口径）。
+      if (this._finishing) return
+      this._finishing = true
+      if (this._pendingSubmit) {
+        wx.showLoading({ title: '结算中…' })
+        try {
+          await Promise.race([
+            this._pendingSubmit,
+            new Promise(res => setTimeout(res, this._settleTimeoutMs || 20000))
+          ])
+        } catch (e) {}
+        wx.hideLoading()
+        this._pendingSubmit = null
+      }
+      // 标记已进完成页：此后迟到的后台落账只落账、不再刷新页面（见 _submitInBackground）
+      this._finishEntered = true
+      const s = store.getState()
+      const t = s.dailyTask
+      if (!t) { this._finishing = false; return }
       store.finishTask(s)
       track.event('task_finish', { count: t.questionIds.length, subject: t.subject || '综合', fromCloud: this.data.cloudMode })
-      this.setData({ done: true, last: s.lastQuiz })
+      this.setData({ done: true, last: s.lastQuiz, shownEnergy: 0 })
+      this._animateEnergy(s.lastQuiz && s.lastQuiz.energy)
       if (t.isMakeup) {
         wx.showModal({
           title: '补签完成 🎉', content: (t.makeupDate || this.data.makeupDate) + ' 已补签成功，消耗 1 张补签卡并延续连续天数。',
@@ -262,8 +472,10 @@ Page({
         wx.showToast({ title: '打卡完成！', icon: 'success' })
       }
     } else {
-      t.idx = (t.idx || 0) + 1
-      store.saveState(s)
+      // 推进只依赖本地答题状态，绝不等后台落账（修：此前误用 if 分支内的块级变量 t/s，
+      // 一点「下一题」就抛 ReferenceError、页面纹丝不动，表现为「点了没反应」）
+      t0.idx = (t0.idx || 0) + 1
+      store.saveState(s0)
       this.refresh()
     }
   },
@@ -294,6 +506,23 @@ Page({
       wx.showToast({ title: (e && e.message) || '提交失败，请重试', icon: 'none' })
     }
   },
-  goRadar() { wx.navigateTo({ url: '/pages/radar/radar' }) },
+  // 打卡完成 → 跳学情卡「日记录」里当天这科的记录（日期用云端任务日期，即北京时间）
+  goDayStudy() {
+    const s = store.getState()
+    const t = s.dailyTask || {}
+    const key = t.date || ''
+    const subj = this.data.subject || t.subject || ''
+    let label = '日记录', range = ''
+    const m = String(key).match(/^(\d{4})-(\d{2})-(\d{2})$/)
+    if (m) {
+      label = (+m[2]) + '月' + (+m[3]) + '日'
+      range = '周' + ['日', '一', '二', '三', '四', '五', '六'][new Date(+m[1], +m[2] - 1, +m[3]).getDay()]
+    }
+    wx.navigateTo({
+      url: '/pages/studydetail/studydetail?kind=day&key=' + key +
+        '&subject=' + encodeURIComponent(subj) +
+        '&label=' + encodeURIComponent(label) + '&range=' + encodeURIComponent(range)
+    })
+  },
   goHome() { wx.switchTab({ url: '/pages/index/index' }) }
 })

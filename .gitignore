@@ -1,6 +1,8 @@
 *.zip
 .DS_Store
 node_modules/
+__pycache__/
+*.pyc
 # 敏感凭证与 CI 上传脚本绝不入库/打包
 private.key
 ci-upload.js

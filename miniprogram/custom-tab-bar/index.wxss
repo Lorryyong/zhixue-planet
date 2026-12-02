@@ -1,0 +1,76 @@
+.tabbar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 999;
+  display: flex;
+  align-items: stretch;
+  height: 100rpx;
+  padding-bottom: env(safe-area-inset-bottom);
+  box-sizing: content-box;
+  background: #ffffff;
+  border-top: 1rpx solid #ececf4;
+  box-shadow: 0 -6rpx 24rpx rgba(40,45,90,.05);
+}
+
+/* 深色皮肤 */
+.tabbar.theme-dark {
+  background: #101010;
+  border-top-color: #2a2620;
+  box-shadow: 0 -6rpx 24rpx rgba(0,0,0,.6);
+}
+
+/* 选中实色滑块：占一个 tab 宽，按 selected 平移；底块在图标文字下层 */
+.tab-slider-wrap {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 20%;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: transform .28s cubic-bezier(.4, 0, .2, 1);
+}
+.tab-slider {
+  width: 92rpx;
+  height: 66rpx;
+  border-radius: 22rpx;
+  background: #e9edff;
+}
+.theme-dark .tab-slider { background: #3b321c; }
+
+.tab-item {
+  flex: 1;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.ico-wrap {
+  position: relative;
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ico {
+  width: 42rpx;
+  height: 42rpx;
+  position: relative;
+  z-index: 2;
+}
+
+.txt {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  line-height: 1.2;
+  color: #98a0b8;
+}
+.tab-item.on .txt { color: #6C5CE7; font-weight: 700; }
+.theme-dark .txt { color: #9c8a58; }
+.theme-dark .tab-item.on .txt { color: #F7D98F; }

@@ -1,0 +1,19 @@
+<view class="tabbar {{themeClass}}">
+  <!-- 选中实色底：单个滑块随 selected 平移，平滑跟随不跳变 -->
+  <view class="tab-slider-wrap" style="transform:translateX({{selected * 100}}%)">
+    <view class="tab-slider"></view>
+  </view>
+  <view
+    wx:for="{{list}}"
+    wx:key="path"
+    class="tab-item {{selected === index ? 'on' : ''}}"
+    data-path="{{item.path}}"
+    data-index="{{index}}"
+    bindtap="onTap"
+  >
+    <view class="ico-wrap">
+      <image class="ico" src="{{selected === index ? item.active : item.icon}}" mode="widthFix" />
+    </view>
+    <text class="txt">{{item.text}}</text>
+  </view>
+</view>

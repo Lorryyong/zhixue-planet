@@ -1,4 +1,5 @@
 {
-  "navigationBarTitleText": "学习设置",
+  "navigationStyle": "custom",
+  "disableSwipeBack": true,
   "usingComponents": {}
 }
