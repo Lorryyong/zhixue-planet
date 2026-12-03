@@ -1,4 +1,4 @@
-<view class="page" wx:if="{{L}}">
+<view class="page page-in" wx:if="{{L}}">
   <!-- 头图：星球肖像 + 轨道环动画 -->
   <view class="hero">
     <view class="orbit"><view class="orbit-dot"></view></view>
@@ -33,7 +33,18 @@
     <view class="sign-desc">{{sign.desc}}。装扮后，这颗星球在宇宙探索地图和本页都会戴上它。</view>
     <view class="sign-row">
       <text class="sign-bal">余额 ⚡{{energy}}</text>
-      <view class="sign-btn {{sign.owned ? 'owned' : ''}} {{sign.locked ? 'locked' : ''}}" bindtap="onBuySign">{{sign.btn}}</view>
+      <view class="sign-btn pressable {{sign.owned ? 'owned' : ''}} {{sign.locked ? 'locked' : ''}}" bindtap="onBuySign">{{sign.btn}}</view>
+    </view>
+  </view>
+
+  <!-- P2-3 升级庆祝（与探索页同款浮层） -->
+  <view wx:if="{{celeb}}" class="celeb-mask" bindtap="closeCeleb">
+    <view class="celeb-card">
+      <view class="celeb-stars"><text class="cs c1">✦</text><text class="cs c2">✦</text><text class="cs c3">✦</text></view>
+      <view class="celeb-t">升级啦！</view>
+      <view class="celeb-lv">Lv.{{celeb.level}} {{celeb.name}}</view>
+      <view class="celeb-s">新坐标已解锁，去星球档案看看它的故事</view>
+      <view class="celeb-btn">太棒了</view>
     </view>
   </view>
 </view>

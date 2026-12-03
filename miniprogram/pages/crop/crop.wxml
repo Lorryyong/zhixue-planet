@@ -19,9 +19,9 @@
   </view>
 
   <view class="actions">
-    <button class="btn ghost" bindtap="onCancel">{{batchMode ? '结束录入' : '取消'}}</button>
-    <button class="btn ghost" bindtap="onReset">重置</button>
-    <button class="btn primary" bindtap="onConfirm" disabled="{{busy}}">{{busy ? '处理中…' : (batchMode ? '完成并识别本题' : '完成裁剪')}}</button>
+    <button hover-class="press-hover" class="btn ghost" bindtap="onCancel">{{batchMode ? '结束录入' : '取消'}}</button>
+    <button hover-class="press-hover" class="btn ghost" bindtap="onReset">重置</button>
+    <button hover-class="press-hover" class="btn primary" bindtap="onConfirm" disabled="{{busy}}">{{busy ? '处理中…' : (batchMode ? '完成并识别本题' : '完成裁剪')}}</button>
   </view>
 
   <!-- AI 处理等待提示框：点击完成裁剪后弹出，提示用户等待 AI 处理 -->

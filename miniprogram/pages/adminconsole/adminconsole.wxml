@@ -21,7 +21,7 @@
       <view class="lb">密码</view>
       <input class="inp" password value="{{password}}" bindinput="onPass" placeholder="请输入密码" />
     </view>
-    <button class="btn" disabled="{{busy}}" bindtap="onLogin">{{busy ? '登录中…' : '登录管理端'}}</button>
+    <button hover-class="press-hover" class="btn" disabled="{{busy}}" bindtap="onLogin">{{busy ? '登录中…' : '登录管理端'}}</button>
     <view class="hint" style="margin-top:20rpx;text-align:center">登录后将当前微信身份授权为管理员（7 天有效）</view>
     <view class="hint" style="margin-top:10rpx;text-align:center">已任命的管理员用本人微信打开本页即可直达，无需密码</view>
   </view>
@@ -40,15 +40,15 @@
 
     <!-- 数据条 -->
     <view class="card stats">
-      <view class="stat" bindtap="goUsers">
+      <view class="stat pressable-sm" bindtap="goUsers">
         <view class="stat-n">{{stats.users}}</view>
         <view class="stat-l">注册用户</view>
       </view>
-      <view class="stat" bindtap="goLibrary">
+      <view class="stat pressable-sm" bindtap="goLibrary">
         <view class="stat-n">{{stats.groups}}</view>
         <view class="stat-l">全库试卷</view>
       </view>
-      <view class="stat" bindtap="goFeedback">
+      <view class="stat pressable-sm" bindtap="goFeedback">
         <view class="stat-n">{{stats.feedback}}</view>
         <view class="stat-l">待处理反馈</view>
       </view>
@@ -57,24 +57,24 @@
     <!-- 入口网格 -->
     <view class="sec-t">题库与用户管理</view>
     <view class="grid">
-      <view class="g-item" bindtap="goImport">
-        <view class="g-ic" style="background:#EFEBFF"><image class="g-img" src="/images/icons/bolt.png"></image></view>
+      <view class="g-item pressable-sm" bindtap="goImport">
+        <view class="g-ic" style="background:#FEF3C7"><image class="g-img" src="/images/icons/bolt.png"></image></view>
         <view class="g-t">题库导入</view>
         <view class="g-d">拍照 / PDF / Excel 批量导入</view>
       </view>
-      <view class="g-item" bindtap="goLibrary">
-        <view class="g-ic" style="background:#e7f8e9"><image class="g-img" src="/images/icons/chart.png"></image></view>
+      <view class="g-item pressable-sm" bindtap="goLibrary">
+        <view class="g-ic" style="background:#ECFDF5"><image class="g-img" src="/images/icons/chart.png"></image></view>
         <view class="g-t">试卷管理</view>
         <view class="g-d">删除 / 转为系统试卷</view>
       </view>
-      <view class="g-item" bindtap="goFeedback">
-        <view class="g-ic" style="background:#fdecec"><image class="g-img" src="/images/icons/flag.png"></image></view>
+      <view class="g-item pressable-sm" bindtap="goFeedback">
+        <view class="g-ic" style="background:#FFF7ED"><image class="g-img" src="/images/icons/flag.png"></image></view>
         <view class="g-t">用户反馈</view>
         <view class="g-d">错题反馈清单</view>
         <view wx:if="{{stats.feedback}}" class="g-badge">{{stats.feedback}}</view>
       </view>
-      <view class="g-item" bindtap="goUsers">
-        <view class="g-ic" style="background:#f0eafd"><image class="g-img" src="/images/icons/people.png"></image></view>
+      <view class="g-item pressable-sm" bindtap="goUsers">
+        <view class="g-ic" style="background:#EEF2FF"><image class="g-img" src="/images/icons/people.png"></image></view>
         <view class="g-t">用户管理</view>
         <view class="g-d">查看用户 / 设置管理员</view>
       </view>
@@ -105,7 +105,7 @@
     </view>
 
     <!-- 底部动作：随身份类型 -->
-    <button wx:if="{{kind === 'session'}}" class="btn ghost" bindtap="onLogout">退出管理端</button>
+    <button hover-class="press-hover" wx:if="{{kind === 'session'}}" class="btn ghost" bindtap="onLogout">退出管理端</button>
     <view wx:elif="{{kind === 'appointed'}}" class="danger-link" bindtap="onAbandon">放弃管理员身份</view>
     <view wx:else class="hint" style="text-align:center">系统预置身份，无法在本机退出或放弃</view>
     <view class="hint" style="text-align:center;margin-top:16rpx">管理端与「我的」普通设置分离。</view>

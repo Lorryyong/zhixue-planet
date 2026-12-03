@@ -9,6 +9,7 @@ const cloud = require('../../utils/cloud.js')
 const auth = require('../../utils/auth.js')
 const fd = require('../../utils/farmData.js')
 const sl = require('../../utils/spaceLevels.js')
+const motion = require('../../utils/motion.js')
 
 Page({
   data: {
@@ -27,12 +28,13 @@ Page({
     levelHistory: [],
     basePct: 0,
     // 地图横幅：当前等级与下两站的节点图（已解锁彩色/未解锁灰）
-    mapNodes: [], unlockedCount: 0
+    mapNodes: [], unlockedCount: 0,
+    celeb: null // P2-3 升级庆祝浮层 {level, name}（云端快照等级提升时消费一次）
   },
 
   onShow() {
     this.setData({ themeClass: theme.rootClass() }); theme.applySystem();
-    const _tb = this.getTabBar && this.getTabBar(); if (_tb) _tb.setData({ selected: 3 });
+    // 探索已移出底部导航（入口在「我的」页），本页按普通页处理：系统导航栏自带返回
     this.syncGame()
     this.loadPlanet()
   },
@@ -52,10 +54,22 @@ Page({
         })),
         unlockedCount: lv.level
       })
+      // P2-3：等级只认本快照（login/submitAnswer 云端口径）；基线 diff 在 motion.checkLevelUp，
+      // 本地快照与云端同步各调一次也只消费一次。减少动态开启时只记账不播浮层。
+      if (motion.checkLevelUp(lv.level) && !motion.reduced()) {
+        this.setData({ celeb: { level: lv.level, name: lv.name } })
+        if (this._celebTimer) clearTimeout(this._celebTimer)
+        this._celebTimer = setTimeout(() => this.setData({ celeb: null }), 3200)
+      }
     }
     const s = store.getState()
     apply(s.gamification)
     if (cloud.isCloudReady()) auth.syncGamification().then(apply).catch(() => {})
+  },
+
+  closeCeleb() {
+    if (this._celebTimer) clearTimeout(this._celebTimer)
+    this.setData({ celeb: null })
   },
 
   onSceneError() {

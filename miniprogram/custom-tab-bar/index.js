@@ -1,26 +1,36 @@
-// 自定义 tabBar：选中项外围淡圈 + 扩散涟漪微效果，深浅主题自适应
+// 自定义 tabBar：普通 tab 选中态 = 换色图标 + 加粗深色文字 + 文字下方短金线（轻量表达，
+// 与「拍题」凸出栏外的大号实心圆钮一眼可分），深浅主题自适应
 const theme = require('../utils/theme.js')
 
-// 每个 tab 的浅色/深色选中图标（跟随换肤切换）
+// 页序（与 app.json tabBar 一致）：摘星 / 错题 / 拍题 / 试卷 / 我的。
+// 普通 tab 选中图标（*-sel）：字形与原选中图标（*-on）一致、只换配色——
+// 浅色 = 墨蓝字形（配墨蓝加粗文字），深色 = 星金字形（配星金加粗文字）；
+// 选中态不带任何底衬/圆盘，另在文字下方加一条短金线作点缀（见 index.wxss .dot）。
+// 上一轮的圆盘专用图标（*-disc / *-disc-dark）已不再引用，文件留仓备用。
+// 「拍题」是凸起大图标 tab（big）：墨蓝/星金实心圆底 + 专属大图标，图标按主题二选一
+// （浅色=墨蓝圆底+亮金线条 camera-big；深色=星金圆底+墨蓝线条 camera-big-dark）。
+const BIG_INDEX = 2
 const TABS = [
-  { path: '/pages/index/index',   text: '首页', icon: '/images/tab/home.png',    activeLight: '/images/tab/home-on.png',    activeDark: '/images/tab/home-on-dark.png' },
-  { path: '/pages/papers/papers', text: '试卷', icon: '/images/tab/papers.png',  activeLight: '/images/tab/papers-on.png',  activeDark: '/images/tab/papers-on-dark.png' },
-  { path: '/pages/wrong/wrong',   text: '错题', icon: '/images/tab/wrong.png',   activeLight: '/images/tab/wrong-on.png',   activeDark: '/images/tab/wrong-on-dark.png' },
-  { path: '/pages/planet/planet', text: '探索', icon: '/images/tab/explore.png', activeLight: '/images/tab/explore-on.png', activeDark: '/images/tab/explore-on-dark.png' },
-  { path: '/pages/me/me',         text: '我的', icon: '/images/tab/me.png',      activeLight: '/images/tab/me-on.png',      activeDark: '/images/tab/me-on-dark.png' }
+  { path: '/pages/index/index',   text: '摘星', icon: '/images/tab/home.png',    selLight: '/images/tab/home-sel.png',    selDark: '/images/tab/home-sel-dark.png' },
+  { path: '/pages/wrong/wrong',   text: '错题', icon: '/images/tab/wrong.png',   selLight: '/images/tab/wrong-sel.png',   selDark: '/images/tab/wrong-sel-dark.png' },
+  { path: '/pages/pait/pait',     text: '拍题', big: true, icon: '/images/tab/camera.png', activeLight: '/images/tab/camera-on.png', activeDark: '/images/tab/camera-on-dark.png', bigLight: '/images/tab/camera-big.png', bigDark: '/images/tab/camera-big-dark.png' },
+  { path: '/pages/papers/papers', text: '试卷', icon: '/images/tab/papers.png',  selLight: '/images/tab/papers-sel.png',  selDark: '/images/tab/papers-sel-dark.png' },
+  { path: '/pages/me/me',         text: '我的', icon: '/images/tab/me.png',      selLight: '/images/tab/me-sel.png',      selDark: '/images/tab/me-sel-dark.png' }
 ]
 
-// 按主题生成图标列表（选中项用对应主题色图标）
+// 按主题生成图标列表（选中项用对应主题的换色图标）
 function themedList(dark) {
   return TABS.map(t => ({
-    path: t.path, text: t.text, icon: t.icon,
-    active: dark ? t.activeDark : t.activeLight
+    path: t.path, text: t.text, icon: t.icon, big: !!t.big,
+    active: t.big ? (dark ? t.activeDark : t.activeLight) : (dark ? t.selDark : t.selLight),
+    bigIcon: t.big ? (dark ? t.bigDark : t.bigLight) : ''
   }))
 }
 
 Component({
   data: {
     selected: 0,
+    bigIndex: BIG_INDEX,
     themeClass: '',
     list: themedList(false)
   },

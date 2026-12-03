@@ -236,20 +236,20 @@ Page({
       const a = -Math.PI / 2 + i * 2 * Math.PI / n
       return [cx + R * ratio * Math.cos(a), cy + R * ratio * Math.sin(a)]
     }
-    ctx.setFillStyle('#fbfcff'); ctx.fillRect(0, 0, W, H)
+    ctx.setFillStyle('#FFFFFF'); ctx.fillRect(0, 0, W, H)
     // 网格环
     ;[1, 0.75, 0.5, 0.25].forEach(ratio => {
       ctx.beginPath()
       for (let i = 0; i < n; i++) { const p = pt(i, ratio); i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]) }
       ctx.closePath()
-      ctx.setStrokeStyle('rgba(108,92,231,0.18)'); ctx.setLineWidth(1); ctx.stroke()
+      ctx.setStrokeStyle('rgba(217,119,6,0.20)'); ctx.setLineWidth(1); ctx.stroke()
     })
     // 轴线 + 标签
-    ctx.setFontSize(11); ctx.setFillStyle('#5b6a92')
+    ctx.setFontSize(11); ctx.setFillStyle('#64748B')
     for (let i = 0; i < n; i++) {
       const p = pt(i, 1)
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(p[0], p[1])
-      ctx.setStrokeStyle('rgba(108,92,231,0.12)'); ctx.stroke()
+      ctx.setStrokeStyle('rgba(217,119,6,0.14)'); ctx.stroke()
       const lp = pt(i, 1.22)
       ctx.setTextAlign(lp[0] < cx - 8 ? 'right' : (lp[0] > cx + 8 ? 'left' : 'center'))
       ctx.setTextBaseline('middle')
@@ -260,12 +260,12 @@ Page({
     ctx.beginPath()
     tags.forEach((t, i) => { const p = pt(i, Math.max(0.03, t.acc / 100)); i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]) })
     ctx.closePath()
-    ctx.setFillStyle('rgba(108,92,231,0.30)'); ctx.fill()
-    ctx.setStrokeStyle('#6C5CE7'); ctx.setLineWidth(2); ctx.stroke()
+    ctx.setFillStyle('rgba(245,158,11,0.28)'); ctx.fill()
+    ctx.setStrokeStyle('#D97706'); ctx.setLineWidth(2); ctx.stroke()
     tags.forEach((t, i) => {
       const p = pt(i, Math.max(0.03, t.acc / 100))
       ctx.beginPath(); ctx.arc(p[0], p[1], 3, 0, Math.PI * 2)
-      ctx.setFillStyle(t.acc < 50 ? '#e64340' : '#6C5CE7'); ctx.fill()
+      ctx.setFillStyle(t.acc < 50 ? '#EA580C' : '#D97706'); ctx.fill()
     })
     ctx.draw()
   },

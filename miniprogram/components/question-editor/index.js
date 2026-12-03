@@ -3,6 +3,7 @@
 const qt = require('../../utils/questionTypes.js')
 const kbook = require('../../utils/knowledgeBook.js')
 const kdict = require('../../utils/kdict.js')
+const theme = require('../../utils/theme.js')
 
 const TYPE_OPTIONS = [
   { key: 'single', label: '单选题' }, { key: 'multiple', label: '多选题' },
@@ -30,6 +31,9 @@ Component({
     saveText: { type: String, value: '保存并同步' }
   },
   data: {
+    // P0-3 弹层进出：render=节点是否挂载（关闭动画播完才卸），closing=正在播出场动画，
+    // motionOff=减少动态开启时直切（组件样式隔离，读不到页面根的 .reduce-motion）
+    render: false, closing: false, motionOff: false,
     typeOptions: TYPE_OPTIONS,
     subjectOptions: SUBJECT_OPTIONS,
     optKeys: ['A', 'B', 'C', 'D', 'E', 'F'],
@@ -49,7 +53,21 @@ Component({
   observers: {
     'question, visible': function (q, visible) {
       if (visible && q) this.fill(q)
+    },
+    // 显隐时序：visible=true 立即挂载播入场；visible=false 先播 180ms 出场再卸载。
+    // 组件内取消（✕/点遮罩）走 _startClose(true)，动画播完才向父页面发 cancel，两条路径共用同一状态机。
+    'visible': function (v) {
+      if (v) {
+        if (this._closeTimer) { clearTimeout(this._closeTimer); this._closeTimer = null }
+        this._closing = false
+        this.setData({ render: true, closing: false, motionOff: theme.isReducedMotion() })
+      } else if (this.data.render && !this._closing) {
+        this._startClose(false)
+      }
     }
+  },
+  lifetimes: {
+    attached() { this.setData({ motionOff: theme.isReducedMotion() }) }
   },
   methods: {
     // 用题目对象填充表单（按题型分流）
@@ -188,9 +206,27 @@ Component({
         return { name: k.name, book, bookIndex: Math.max(0, kbook.BOOKS.indexOf(book)), inferred: !!k.inferred }
       })
     },
-    onMaskTap(e) { if (e && e.target === e.currentTarget) this.triggerEvent('cancel') },
+    // 关闭状态机：置 closing 播出场动画，180ms 后卸载；notify=true 时在卸载点向父页面发 cancel。
+    // 连点有 _closing 守卫；减少动态开启时直切卸载，不播动画。
+    _startClose(notify) {
+      if (this._closing) return
+      if (this.data.motionOff || theme.isReducedMotion()) {
+        this.setData({ render: false, closing: false })
+        if (notify) this.triggerEvent('cancel')
+        return
+      }
+      this._closing = true
+      this.setData({ closing: true })
+      this._closeTimer = setTimeout(() => {
+        this._closeTimer = null
+        this._closing = false
+        this.setData({ render: false, closing: false })
+        if (notify) this.triggerEvent('cancel')
+      }, 180)
+    },
+    onMaskTap(e) { if (e && e.target === e.currentTarget) this._startClose(true) },
     onDialogTap() { /* 吞掉内部冒泡 */ },
-    onCancel() { this.triggerEvent('cancel') },
+    onCancel() { this._startClose(true) },
     onTypeChange(e) {
       const idx = Number(e.detail.value)
       const type = TYPE_OPTIONS[idx] ? TYPE_OPTIONS[idx].key : 'single'

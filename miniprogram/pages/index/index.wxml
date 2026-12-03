@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <!-- 今日摘星台顶栏：标题 + 年级学期手账副标题 + 连续天数 + 头像 -->
   <view class="hdr">
     <view class="hdr-main">
@@ -10,17 +10,25 @@
     <view wx:else class="avatar" bindtap="goMe">🧑‍🎓</view>
   </view>
 
+  <!-- P1-7 骨架屏：冷启动等云端快照的首帧窗口（booting 由 _renderHome 按 store 是否就绪计算） -->
+  <view wx:if="{{booting}}" class="boot-skel">
+    <view class="skel skel-track"></view>
+    <view class="skel skel-main"></view>
+    <view class="skel skel-stats"></view>
+  </view>
+
+  <block wx:if="{{!booting}}">
   <view wx:if="{{guideShow}}" class="guide-card note-corner">
     <view class="guide-hd">
       <text class="guide-t">三步开启你的学习宇宙</text>
       <text class="guide-x" bindtap="dismissGuide">✕</text>
     </view>
-    <view class="guide-step {{guideS1 ? 'done' : ''}}" data-step="1" bindtap="goGuideStep">
+    <view class="guide-step pressable-sm {{guideS1 ? 'done' : ''}}" data-step="1" bindtap="goGuideStep">
       <text class="guide-n">{{guideS1 ? '✓' : '1'}}</text>
       <view class="guide-main"><view class="guide-st">设置年级与学科</view><view class="guide-ss">选好要练的科目和教材版本</view></view>
       <text class="guide-go">{{guideS1 ? '' : '去设置 ›'}}</text>
     </view>
-    <view class="guide-step {{guideS2 ? 'done' : ''}}" data-step="2" bindtap="goGuideStep">
+    <view class="guide-step pressable-sm {{guideS2 ? 'done' : ''}}" data-step="2" bindtap="goGuideStep">
       <text class="guide-n">{{guideS2 ? '✓' : '2'}}</text>
       <view class="guide-main"><view class="guide-st">导入第一份试卷</view><view class="guide-ss">拍照或上传 Excel，把你的试卷变成题库</view></view>
       <text class="guide-go">{{guideS2 ? '' : '去导入 ›'}}</text>
@@ -32,13 +40,12 @@
   </view>
 
   <!-- 今日摘星进度条：今日待摘星 X / Y 颗 + 星轨节点 -->
-  <view class="star-track-card note-corner">
+  <view class="star-track-card note-corner li-in" style="animation-delay:40ms">
     <view class="stc-head">
       <view class="stc-title"><text class="stc-spark">✦</text> 今日待摘星 <text class="stc-num">{{doneCount}}/{{subjects.length}}</text> 颗</view>
-      <text class="stc-week">{{streak > 0 ? '本周连星 ' + streak + ' 天' : '今天开始摘第一颗星'}}</text>
     </view>
     <view class="star-track">
-      <view wx:for="{{subjects}}" wx:key="name" class="star-node {{item.done ? 'lit' : ''}}" data-i="{{index}}" bindtap="onSubjectTap">
+      <view wx:for="{{subjects}}" wx:key="name" class="star-node pressable-sm {{item.done ? 'lit' : ''}} {{item.justLit ? 'just-lit' : ''}}" data-i="{{index}}" bindtap="onSubjectTap">
         <view class="star-circle {{item.done ? 'lit' : ''}}">{{item.done ? '✦' : '☆'}}</view>
         <text class="star-name">{{item.name}}</text>
       </view>
@@ -69,8 +76,8 @@
           <view class="mc-ringic"><image wx:if="{{item.img}}" class="ic-img-lg" src="{{item.img}}" mode="aspectFit"></image><text wx:else>{{item.icon}}</text></view>
         </view>
         <view class="mc-pct">今日进度 {{doneCount}}/{{subjects.length}} 科</view>
-        <button wx:if="{{item.done}}" class="mc-btn ghost" bindtap="goWrong">看今天的错题 ›</button>
-        <button wx:else class="mc-btn" disabled="{{item.btnDisabled}}" data-name="{{item.name}}" bindtap="onCardStart">开始打卡</button>
+        <button hover-class="press-hover" wx:if="{{item.done}}" class="mc-btn ghost" bindtap="goWrong">看今天的错题 ›</button>
+        <button hover-class="press-hover" wx:else class="mc-btn" disabled="{{item.btnDisabled}}" data-name="{{item.name}}" bindtap="onCardStart">开始打卡</button>
       </view>
     </swiper-item>
   </swiper>
@@ -83,22 +90,22 @@
     <text wx:for="{{subjects}}" wx:key="name" class="mini {{index === curIndex ? 'on' : ''}}" data-i="{{index}}" bindtap="onSubjectTap">{{item.name}}{{item.done ? ' ✓' : ''}}{{index < subjects.length - 1 ? ' · ' : ''}}</text>
   </view>
 
-  <view class="stats-row">
-    <view class="smini" bindtap="goStudyCard">
+  <view class="stats-row stagger">
+    <view class="smini pressable-sm" bindtap="goStudyCard">
       <view class="sm-ic" style="background:#FEF3C7"><image class="ic-img" src="/images/icons/target.png" mode="aspectFit"></image></view>
       <view class="sm-tx">
         <text class="sm-l">累计刷题</text>
         <text class="sm-v">{{totalAnswered}}<text class="sm-u">道</text></text>
       </view>
     </view>
-    <view class="smini" bindtap="goWrong">
+    <view class="smini pressable-sm" bindtap="goWrong">
       <view class="sm-ic" style="background:#FFEDD5"><image class="ic-img" src="/images/icons/chart.png" mode="aspectFit"></image></view>
       <view class="sm-tx">
         <text class="sm-l">待复习错题</text>
         <text class="sm-v">{{dueCount}}<text class="sm-u">道</text></text>
       </view>
     </view>
-    <view class="smini" bindtap="goStudyCard">
+    <view class="smini pressable-sm" bindtap="goStudyCard">
       <view class="sm-ic" style="background:#D1FAE5"><image class="ic-img" src="/images/icons/medal.png" mode="aspectFit"></image></view>
       <view class="sm-tx">
         <text class="sm-l">攻克错题</text>
@@ -108,7 +115,7 @@
   </view>
 
   <!-- 打卡正确率：最近30天滚动曲线（跨月连续）、前30天浅灰虚线对比，横向滚动查看 -->
-  <view class="acc-card note-corner">
+  <view class="acc-card note-corner li-in" style="animation-delay:160ms">
     <view class="acc-head">
       <text class="acc-t">打卡正确率</text>
       <view class="acc-legend">
@@ -129,7 +136,7 @@
     <view wx:if="{{accHasData && !accPrevHas}}" class="acc-note">{{accCurve && accCurve.win === 30 ? '前 30 天暂无打卡数据，有数据后自动对比' : '上月同期暂无打卡数据，有数据后自动对比'}}</view>
   </view>
 
-  <view class="rank-entry note-corner" bindtap="openRank">
+  <view class="rank-entry note-corner pressable-sm li-in" style="animation-delay:200ms" bindtap="openRank">
     <view class="re-ic"><image class="ic-img" src="/images/icons/trophy.png" mode="aspectFit"></image></view>
     <view class="re-main">
       <view class="re-t">打卡排名</view>
@@ -138,9 +145,10 @@
     </view>
     <text class="arr">›</text>
   </view>
+  </block><!-- /!booting -->
 
-  <view wx:if="{{showRank}}" class="mask" bindtap="closeRank">
-    <view class="sheet" catchtap="noop">
+  <view wx:if="{{showRank}}" class="mask {{rankClosing ? 'mask-out' : 'mask-in'}}" bindtap="closeRank">
+    <view class="sheet {{rankClosing ? 'sheet-out' : 'sheet-in'}}" catchtap="noop">
       <view class="sheet-t">打卡排名</view>
       <view class="sheet-sub">按累计获得能量排序</view>
       <scroll-view scroll-y class="sheet-list">

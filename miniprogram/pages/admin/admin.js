@@ -218,7 +218,7 @@ Page({
       title: '设为管理员',
       content: '把「' + name + '」设为管理员？TA 用本人微信打开管理端即可直接进入，无需密码；可随时在名单里取消。',
       // 注意：微信 showModal 的 confirmText 最多 4 个字，超长会静默失败（弹窗根本不出现）
-      confirmText: '确认设置', confirmColor: '#6C5CE7',
+      confirmText: '确认设置', confirmColor: '#1E293B',
       success: (res) => {
         if (!res.confirm) return
         cloud.call('adminAuth', { action: 'setAdmin', targetOpenid: oid, admin: true })
@@ -237,7 +237,7 @@ Page({
     wx.showModal({
       title: '取消管理员',
       content: '取消「' + name + '」的管理员权限？TA 将立即失去管理权限。',
-      confirmText: '取消权限', confirmColor: '#d92d20',
+      confirmText: '取消权限', confirmColor: '#EA580C',
       success: (res) => {
         if (!res.confirm) return
         cloud.call('adminAuth', { action: 'setAdmin', targetOpenid: oid, admin: false })
@@ -293,14 +293,14 @@ Page({
     cloudStore.listAllSources()
       .then(r => {
         const VIS = {
-          '语文': { icon: '📖', bg: '#fdecec' }, '数学': { icon: '📐', bg: '#EAE5FF' },
-          '英语': { icon: '🔤', bg: '#e8f6ff' }, '物理': { icon: '🧲', bg: '#e9f7f1' },
-          '化学': { icon: '🧪', bg: '#f0eafd' }, '生物': { icon: '🌿', bg: '#e7f8e9' },
-          '历史': { icon: '📜', bg: '#fdf3e0' }, '地理': { icon: '🌍', bg: '#e4f5fb' },
-          '道德与法治': { icon: '⚖️', bg: '#fdeef4' }, '道法': { icon: '⚖️', bg: '#fdeef4' }
+          '语文': { icon: '📖', bg: '#EFF6FF' }, '数学': { icon: '📐', bg: '#FEF3C7' },
+          '英语': { icon: '🔤', bg: '#ECFDF5' }, '物理': { icon: '🧲', bg: '#ECFEFF' },
+          '化学': { icon: '🧪', bg: '#EEF2FF' }, '生物': { icon: '🌿', bg: '#F7FEE7' },
+          '历史': { icon: '📜', bg: '#FFF7ED' }, '地理': { icon: '🌍', bg: '#F7FEE7' },
+          '道德与法治': { icon: '⚖️', bg: '#FFF7ED' }, '道法': { icon: '⚖️', bg: '#FFF7ED' }
         }
         const groups = (r.groups || []).map(g => {
-          const v = VIS[g.subject] || { icon: '📄', bg: '#EFEBFF' }
+          const v = VIS[g.subject] || { icon: '📄', bg: '#F1F5F9' }
           return Object.assign({}, g, { icon: v.icon, iconBg: v.bg })
         })
         // 科目筛选选项按首页顺序排
@@ -543,7 +543,7 @@ Page({
       content: isSystem
         ? '系统试卷「' + g.original + '」（' + g.subject + '，' + g.uniqueCount + ' 题）将从公共题库和所有用户处删除，不可恢复。确定吗？'
         : '确定删除该用户上传的「' + g.original + '」（' + g.subject + '，' + g.uniqueCount + ' 题）吗？不可恢复。',
-      confirmText: '删除', confirmColor: '#d92d20',
+      confirmText: '删除', confirmColor: '#EA580C',
       success: (res) => {
         if (!res.confirm) return
         wx.showLoading({ title: '删除中…' })
@@ -568,7 +568,7 @@ Page({
     wx.showModal({
       title: '转为系统试卷',
       content: '把该用户上传的「' + g.original + '」（' + g.subject + '，' + g.uniqueCount + ' 题）转为系统试卷？转换后将进入公共试卷库并分发给所有用户，该用户自己的副本也转为系统试卷。',
-      confirmText: '转为系统', confirmColor: '#6C5CE7',
+      confirmText: '转为系统', confirmColor: '#1E293B',
       success: (res) => {
         if (!res.confirm) return
         wx.showLoading({ title: '转换中…' })
@@ -594,7 +594,7 @@ Page({
       content: g && g.scope === 'system'
         ? '这是系统题，删除后所有用户的该题副本都会被移除，不可恢复。确定吗？'
         : '确定删除这道题吗？不可恢复。',
-      confirmText: '删除', confirmColor: '#d92d20',
+      confirmText: '删除', confirmColor: '#EA580C',
       success: (res) => {
         if (!res.confirm) return
         wx.showLoading({ title: '删除中…' })

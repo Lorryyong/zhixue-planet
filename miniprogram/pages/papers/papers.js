@@ -2,32 +2,22 @@ const store = require('../../utils/store.js')
 const theme = require('../../utils/theme.js')
 const cloudStore = require('../../utils/cloudStore.js')
 const cloud = require('../../utils/cloud.js')
-const track = require('../../utils/track.js')
-
-// Excel 导入样例（列头 + 全题型示例），与云函数 excelParser.SAMPLE_ROWS 一致
-const SAMPLE_ROWS = [
-  ['stem', 'q_type', 'options', 'answer', 'analysis', 'knowledge_tags', 'knowledge_points', 'subject', 'score', 'scoring_points', 'original', 'year', 'grade', 'region'],
-  ['若 a−b=3，ab=2，则 a²+b² 的值为（　）', 'single', '5|9|13|11', '2', 'a²+b²=(a−b)²+2ab=13', '整式乘法|完全平方', '整式乘法:八年级上册|完全平方公式:八年级上册', '数学', '2', '', '2024北京中考真题', '2024', '九年级', '北京'],
-  ['下列数中为无理数的是（　）', 'multiple', '√2|0.5|π|3', '0|2', '√2 与 π 是无理数', '实数', '实数:七年级下册|无理数:七年级下册', '数学', '3', '', '2024北京中考真题', '2024', '九年级', '北京'],
-  ['全等三角形的对应边相等。', 'judge', '正确|错误', '1', '全等三角形对应边相等', '全等三角形', '全等三角形:八年级上册', '数学', '2', '', '人教版八上', '', '八年级', ''],
-  ['计算：2x+3=7，则 x=___', 'blank', '', '2', '移项得 x=2', '一元一次方程', '一元一次方程:七年级上册', '数学', '3', '', '人教版七上', '', '七年级', ''],
-  ['已知 AB=AC，∠A=60°，求证△ABC 是等边三角形。', 'solve', '', '∵AB=AC 且∠A=60°，∴∠B=∠C=60°，故为等边三角形', '有一个角60°的等腰三角形是等边三角形', '等边三角形', '等边三角形:八年级上册', '数学', '10', '说明AB=AC:3|得出∠B=∠C=60°:3|结论等边:4', '2024北京中考真题', '2024', '九年级', '北京']
-]
+const motion = require('../../utils/motion.js')
 
 // 每门试卷的科目图标与底色（试卷中心列表缩略图）
 const SUBJECT_VISUALS = {
-  '语文': { img: '/images/icons/chinese.png', icon: '📖', bg: '#fdecec' },
-  '数学': { img: '/images/icons/math.png', icon: '📐', bg: '#EAE5FF' },
-  '英语': { img: '/images/icons/english.png', icon: '🔤', bg: '#e8f6ff' },
-  '物理': { img: '/images/icons/physics.png', icon: '🧲', bg: '#e9f7f1' },
-  '化学': { img: '/images/icons/chemistry.png', icon: '🧪', bg: '#f0eafd' },
-  '生物': { img: '/images/icons/biology.png', icon: '🌿', bg: '#e7f8e9' },
-  '历史': { img: '/images/icons/history.png', icon: '📜', bg: '#fdf3e0' },
-  '地理': { img: '/images/icons/geography.png', icon: '🌍', bg: '#e4f5fb' },
-  '道德与法治': { img: '/images/icons/politics.png', icon: '⚖️', bg: '#fdeef4' },
-  '道法': { img: '/images/icons/politics.png', icon: '⚖️', bg: '#fdeef4' }
+  '语文': { img: '/images/icons/chinese.png', icon: '📖', bg: '#EFF6FF' },
+  '数学': { img: '/images/icons/math.png', icon: '📐', bg: '#FEF3C7' },
+  '英语': { img: '/images/icons/english.png', icon: '🔤', bg: '#ECFDF5' },
+  '物理': { img: '/images/icons/physics.png', icon: '🧲', bg: '#ECFEFF' },
+  '化学': { img: '/images/icons/chemistry.png', icon: '🧪', bg: '#EEF2FF' },
+  '生物': { img: '/images/icons/biology.png', icon: '🌿', bg: '#F7FEE7' },
+  '历史': { img: '/images/icons/history.png', icon: '📜', bg: '#FFF7ED' },
+  '地理': { img: '/images/icons/geography.png', icon: '🌍', bg: '#F7FEE7' },
+  '道德与法治': { img: '/images/icons/politics.png', icon: '⚖️', bg: '#FFF7ED' },
+  '道法': { img: '/images/icons/politics.png', icon: '⚖️', bg: '#FFF7ED' }
 }
-function subjectVisual(name) { return SUBJECT_VISUALS[name] || { icon: '📄', bg: '#EFEBFF' } }
+function subjectVisual(name) { return SUBJECT_VISUALS[name] || { icon: '📄', bg: '#F1F5F9' } }
 
 // 学科 → 可选教材版本（与学习设置 SUBJECT_BOOKS、云端校验表一致），元数据编辑用
 const SUBJECT_BOOKS = {
@@ -47,7 +37,6 @@ const META_GRADES = ['小学一年级', '小学二年级', '小学三年级', '�
 Page({
   data: {
     themeClass: theme.rootClass(),
-    importing: false,
     sources: [],          // 按「来源+学科」合并的试卷组（已按筛选过滤）
     allSources: [],       // 全部试卷组（未过滤，用于统计）
     enabledCount: 0,
@@ -80,7 +69,7 @@ Page({
     isAdmin: false,       // 保留字段（试卷中心不提供系统试卷删除，系统试卷删除只在管理端）
     // 现代版（v2 设计）：副标题总量、次级筛选弹层与已选标签
     totalCount: 0, totalEnabled: 0,
-    showFilter: false, filterBadge: 0, activeTags: [], hasFilter: false,
+    showFilter: false, filterClosing: false, metaClosing: false, filterBadge: 0, activeTags: [], hasFilter: false,
     // 弹层草稿（点「完成」才生效）：年级/省市多选映射 + 范围/启用/刷题单选值
     dSelGrade: {}, dSelRegion: {}, dSelTerm: {}, dGradeAll: true, dRegionAll: true, dTermAll: true,
     dScope: '', dEnabled: '', dBrushed: '',
@@ -90,7 +79,7 @@ Page({
   // 性能优化：进入时先用缓存秒显，再静默刷新；筛选本地化，避免每次请求云端
   onShow() {
     this.setData({ themeClass: theme.rootClass() }); theme.applySystem();
-    const _tb = this.getTabBar && this.getTabBar(); if (_tb) _tb.setData({ selected: 1 });
+    const _tb = this.getTabBar && this.getTabBar(); if (_tb) _tb.setData({ selected: 3 });
     this._loadCache()
     this.refresh()
 
@@ -297,7 +286,7 @@ Page({
   openFilter() {
     const d = this.data
     this.setData({
-      showFilter: true,
+      showFilter: true, filterClosing: false,
       dSelGrade: Object.assign({}, d.selGrade), dSelRegion: Object.assign({}, d.selRegion),
       dSelTerm: Object.assign({}, d.selTerm),
       dGradeAll: Object.keys(d.selGrade || {}).length === 0,
@@ -306,7 +295,8 @@ Page({
       dScope: d.filterScope, dEnabled: d.filterEnabled, dBrushed: d.filterBrushed
     })
   },
-  closeFilter() { this.setData({ showFilter: false }) },
+  // P0-3：关闭先播 180ms 滑出/淡出再卸载（motion.closeSheet 统一时序）
+  closeFilter() { motion.closeSheet(this, 'showFilter', 'filterClosing') },
   _dToggleMulti(mapKey, allKey, v) {
     if (v === '') { this.setData({ [mapKey]: {}, [allKey]: true }); return }
     const m = Object.assign({}, this.data[mapKey])
@@ -324,8 +314,9 @@ Page({
   },
   applyFilter() {
     const d = this.data
+    // 筛选值立即生效，弹层本体走关闭动画卸载（时序与 closeFilter 一致）
+    motion.closeSheet(this, 'showFilter', 'filterClosing')
     this.setData({
-      showFilter: false,
       selGrade: Object.assign({}, d.dSelGrade), selRegion: Object.assign({}, d.dSelRegion),
       selTerm: Object.assign({}, d.dSelTerm),
       gradeAll: Object.keys(d.dSelGrade || {}).length === 0,
@@ -354,18 +345,6 @@ Page({
     }
   },
 
-  // Excel 行：两个动作收进系统小菜单
-  onExcelTap() {
-    wx.showActionSheet({
-      itemList: ['下载样例', '选择 Excel 文件'],
-      success: (res) => {
-        if (res.tapIndex === 0) this.downloadSample()
-        else if (res.tapIndex === 1) this.chooseExcel()
-      },
-      fail: () => {}
-    })
-  },
-
   // 阻止开关区域的点击冒泡到试卷行（避免点开关时误进入编辑页）
   noop() {},
 
@@ -376,6 +355,7 @@ Page({
     if (!g || g.scope === 'system') return
     const subject = META_SUBJECTS.indexOf(g.subject) >= 0 ? g.subject : META_SUBJECTS[0]
     this.setData({
+      metaClosing: false,
       metaEdit: {
         key, oldSubject: g.subject, oldOriginal: g.original,
         subjectOptions: META_SUBJECTS, books: SUBJECT_BOOKS[subject] || [], gradeOptions: META_GRADES,
@@ -390,7 +370,9 @@ Page({
     })
   },
 
-  closeMetaEdit() { this.setData({ metaEdit: null, metaIntoView: '' }) },
+  closeMetaEdit() {
+    motion.closeSheet(this, 'metaEdit', 'metaClosing', () => this.setData({ metaEdit: null, metaIntoView: '' }))
+  },
   // 聚焦年份/地区时把该行滚到弹层顶部，避免被输入法键盘遮挡
   onMetaFocus() { this.setData({ metaIntoView: 'metaYrRow' }) },
 
@@ -445,7 +427,8 @@ Page({
       })
       wx.hideLoading()
       wx.showToast({ title: '已更新 ' + (r.updated || 0) + ' 行', icon: 'success' })
-      this.setData({ metaEdit: null, lastSync: 0 })
+      this.setData({ lastSync: 0 })
+      motion.closeSheet(this, 'metaEdit', 'metaClosing', () => this.setData({ metaEdit: null, metaIntoView: '' }))
       this.refresh()
     } catch (err) {
       wx.hideLoading()
@@ -470,7 +453,9 @@ Page({
       return
     }
     try {
-      await cloudStore.setSourceEnabled(subject, original, checked, scope)
+      // 单套也走批量动作（items 长度 1），一次往返；部分失败时 failed 带原因
+      const r = await cloudStore.setSourcesEnabled([{ subject, original, scope }], checked)
+      if (r && r.failed && r.failed.length) throw new Error(r.failed[0].message || '设置失败')
     } catch (err) {
       const rollback = (list) => list.map(x => same(x) ? Object.assign({}, x, { enabled: !checked }) : x)
       const rollbackAll = rollback(this.data.allSources)
@@ -481,7 +466,8 @@ Page({
   },
 
   // 全选/全不选：只作用于当前筛选后的可见列表（用户 2026-11-28），
-  // 乐观更新全部目标组，再分批（每批 4 组）逐组同步云端，失败的单组回滚并计数
+  // 乐观更新全部目标组，再一次批量调用同步云端（2026-12-03 提速，原为逐组往返），
+  // 失败的单组按服务端回显的 failed 名单回滚并计数
   async onBulkToggle(e) {
     const checked = e.currentTarget.dataset.v === 'on'
     if (this._bulkBusy) return
@@ -508,20 +494,21 @@ Page({
       this._saveCache(allList, this.data.filterOptions || {}, this.data.lastSync)
     }
     applyState(patchList(this.data.sources, checked), patchList(this.data.allSources, checked))
-    wx.showLoading({ title: (checked ? '启用中 ' : '停用中 ') + '0/' + targets.length, mask: true })
-    let done = 0, failed = []
-    for (let i = 0; i < targets.length; i += 4) {
-      const batch = targets.slice(i, i + 4)
-      await Promise.all(batch.map(async (x) => {
-        try { await cloudStore.setSourceEnabled(x.subject, x.original, checked, x.scope || 'user') }
-        catch (err) { failed.push(x) }
-      }))
-      done += batch.length
-      wx.showLoading({ title: (checked ? '启用中 ' : '停用中 ') + done + '/' + targets.length, mask: true })
+    // 一次批量调用：服务端内部完成全部更新，客户端不再逐套往返、不再报进度计数
+    wx.showLoading({ title: '同步中…', mask: true })
+    let failed = []
+    let callErr = null
+    try {
+      const r = await cloudStore.setSourcesEnabled(
+        targets.map(x => ({ subject: x.subject, original: x.original, scope: x.scope || 'user' })), checked)
+      failed = (r && r.failed) || []
+    } catch (err) {
+      callErr = err
+      failed = targets.slice() // 整批调用失败：全部回滚
     }
     wx.hideLoading()
     if (failed.length) {
-      // 失败组单独回滚（其余已同步成功的不受影响）
+      // 失败组单独回滚（其余已同步成功的不受影响）；failed 回显原始 subject/original/scope，keyOf 口径一致
       const fKeys = {}
       failed.forEach(x => { fKeys[keyOf(x)] = true })
       const rb = (list) => list.map(x => fKeys[keyOf(x)] ? Object.assign({}, x, { enabled: !checked }) : x)
@@ -530,10 +517,12 @@ Page({
     this._bulkBusy = false
     const okN = targets.length - failed.length
     wx.showToast({
-      title: failed.length
-        ? ('已' + (checked ? '启用' : '停用') + ' ' + okN + ' 套，' + failed.length + ' 套失败')
-        : ('已' + (checked ? '启用' : '停用') + ' ' + okN + ' 套'),
-      icon: failed.length ? 'none' : 'success'
+      title: callErr
+        ? ((callErr && callErr.message) || '同步失败，已恢复')
+        : (failed.length
+          ? ('已' + (checked ? '启用' : '停用') + ' ' + okN + ' 套，' + failed.length + ' 套失败')
+          : ('已' + (checked ? '启用' : '停用') + ' ' + okN + ' 套')),
+      icon: (!callErr && !failed.length) ? 'success' : 'none'
     })
   },
 
@@ -549,7 +538,7 @@ Page({
       content: isSystem
         ? '「' + original + '」是系统试卷试卷，删除后所有用户的这份试卷都会被移除，且不可恢复。确定删除吗？'
         : '确定删除「' + original + '」（' + subject + '）的全部题目吗？删除后不可恢复。',
-      confirmText: '删除', confirmColor: '#d92d20',
+      confirmText: '删除', confirmColor: '#EA580C',
       success: async (res) => {
         if (!res.confirm) return
         wx.showLoading({ title: '删除中…' })
@@ -588,136 +577,6 @@ Page({
     } catch (err) {
       wx.hideLoading()
       wx.showToast({ title: (err && err.message) || '加载失败', icon: 'none' })
-    }
-  },
-
-  // ===== 方式一：拍照 / 选图识别 =====
-  chooseImage() {
-    wx.chooseMedia({
-      count: 1, mediaType: ['image'], sourceType: ['camera', 'album'], sizeType: ['compressed'],
-      success: (res) => {
-        const f = res.tempFiles && res.tempFiles[0]
-        if (f) this.doRecognize(f.tempFilePath, '试卷图片.' + (/\.png$/i.test(f.tempFilePath) ? 'png' : 'jpg'))
-      },
-      fail: () => {}
-    })
-  },
-
-  // ===== 方式二：PDF 识别 =====
-  chooseFile() {
-    wx.chooseMessageFile({
-      count: 1, type: 'file', extension: ['pdf'],
-      success: (res) => {
-        const f = res.tempFiles && res.tempFiles[0]
-        if (f) this.doRecognize(f.path, f.name)
-      },
-      fail: () => {}
-    })
-  },
-
-  loadSample() { this.doRecognize(null, null) },
-
-  // 进入待确认清单（check 页）
-  gotoCheck(engine, title) {
-    wx.navigateTo({ url: '/pages/check/check' })
-    wx.showToast({
-      title: engine === 'ai' ? 'AI 识别完成，请逐题校对' : (engine === 'excel' ? '导入完成，请逐题校对' : (title ? '已载入示例试卷' : '请校对')),
-      icon: 'none'
-    })
-  },
-
-  doRecognize(filePath, fileName) {
-    wx.showLoading({ title: 'AI 识别中…' })
-    const fallback = () => {
-      setTimeout(() => {
-        store.loadSamplePaper(store.getState())
-        wx.hideLoading()
-        this.gotoCheck('demo')
-      }, 1000)
-    }
-    if (!cloud.isCloudReady()) { fallback(); return }
-    cloudStore.recognize(filePath, fileName || '示例试卷.pdf', '数学')
-      .then(res => {
-        const qs = res && res.questions
-        wx.hideLoading()
-        if (!qs || !qs.length) { fallback(); return }
-        store.loadCloudPaper(store.getState(), qs, {
-          title: fileName || 'AI识别·云试卷', subject: res.subject || '数学', paperId: res.paperId
-        })
-        track.event('recognize_done', { engine: res.engine, count: qs.length, source: fileName ? 'upload' : 'demo' })
-        this.gotoCheck(res.engine)
-      })
-      .catch(err => {
-        wx.hideLoading()
-        if (err && (err.code === -429 || (err.message && err.message.indexOf('上限') >= 0))) {
-          wx.showModal({ title: '识别受限', content: err.message || '今日识别次数已达上限', showCancel: false })
-          return
-        }
-        fallback()
-      })
-  },
-
-  // ===== 方式三：Excel 批量导入 =====
-  chooseExcel() {
-    if (this.data.importing) return
-    wx.chooseMessageFile({
-      count: 1, type: 'file', extension: ['xlsx', 'xls', 'csv'],
-      success: (res) => {
-        const f = res.tempFiles && res.tempFiles[0]
-        if (!f) return
-        this.setData({ importing: true })
-        wx.showLoading({ title: '解析 Excel 中…' })
-        if (!cloud.isCloudReady()) {
-          wx.hideLoading(); this.setData({ importing: false })
-          wx.showModal({ title: '需要云开发', content: 'Excel 导入需先开通云开发并部署云函数', showCancel: false })
-          return
-        }
-        cloudStore.importExcel(f.path, f.name, '数学')
-          .then(r => {
-            wx.hideLoading(); this.setData({ importing: false })
-            store.loadCloudPaper(store.getState(), r.questions, {
-              title: f.name || 'Excel导入', subject: r.subject || '数学', paperId: r.paperId
-            })
-            track.event('import_excel_done', { engine: 'excel', count: (r.questions || []).length })
-            this.gotoCheck('excel')
-            if ((r.invalid && r.invalid.length) || r.needFixCount) {
-              const parts = []
-              parts.push('共 ' + r.total + ' 行，导入 ' + (r.imported || (r.questions || []).length) + ' 题')
-              if (r.needFixCount) parts.push(r.needFixCount + ' 题信息不全（缺选项/答案），已标红待补全')
-              if (r.invalid && r.invalid.length) parts.push(r.invalid.length + ' 行无效已跳过')
-              parts.push('已进入校对页，请逐题补全并确认')
-              setTimeout(() => wx.showModal({ title: '导入结果', content: parts.join('；') + '。', showCancel: false }), 600)
-            }
-          })
-          .catch(err => {
-            wx.hideLoading(); this.setData({ importing: false })
-            if (err && err.code === -2 && err.invalid) {
-              wx.showModal({ title: '未导入有效题目', content: (err.message || '') + '\n\n首行错误：' + (err.invalid[0].error || ''), showCancel: false })
-            } else {
-              wx.showModal({ title: '导入失败', content: (err && err.message) || '请检查 Excel 格式', showCancel: false })
-            }
-          })
-      },
-      fail: () => {}
-    })
-  },
-
-  // 下载/查看 Excel 样例：展示样例并保存到本地（Excel 可直接打开 csv）
-  downloadSample() {
-    const lines = SAMPLE_ROWS.map(row => row.map(function (cell) {
-      const s = String(cell == null ? '' : cell)
-      return /[,\n"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
-    }).join(','))
-    const csv = '\ufeff' + lines.join('\n') // BOM 让 Excel 正确识别中文
-    const fs = wx.getFileSystemManager()
-    const path = wx.env.USER_DATA_PATH + '/题目导入样例.csv'
-    try {
-      fs.writeFileSync(path, csv, 'utf8')
-      wx.shareFileMessage
-        ? wx.shareFileMessage({ filePath: path, fileName: '题目导入样例.csv', fail: () => {}, success: () => {} })
-        : wx.showModal({ title: '样例已生成', content: '样例文件已保存到本地：' + path, showCancel: false })
-    } catch (e) {
-      wx.showModal({ title: '样例内容', content: '列头：stem,q_type,options,answer,analysis,knowledge_tags,knowledge_points,subject,score,scoring_points,original,year,grade,region\n（题型：single单选/multiple多选/judge判断/blank填空/solve解答…；选项与答案用 | 分隔；knowledge_tags=知识点名，多个用 | 分隔；knowledge_points=知识点与课本册次，形如「全等三角形:八年级上册|勾股定理:八年级下册」，可留空自动推断；original=来源；year=出题年份；grade=年级；region=省市）', showCancel: false })
     }
   },
 

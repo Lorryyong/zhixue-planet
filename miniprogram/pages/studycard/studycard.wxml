@@ -11,14 +11,14 @@
       <view class="sum-i"><view class="sum-n">{{summary.conquered}}</view><view class="sum-l">攻克错题（道）</view></view>
       <view class="sum-i"><view class="sum-n">{{summary.totalEarned}}</view><view class="sum-l">累计获得能量</view></view>
     </view>
-    <view class="share-row"><text class="share-btn" bindtap="shareCard">生成分享卡 ›</text></view>
+    <view class="share-row"><text class="share-btn pressable-sm" bindtap="shareCard">生成分享卡 ›</text></view>
   </view>
 
   <view class="seg">
-    <view class="seg-i {{tab === 'day' ? 'on' : ''}}" data-tab="day" bindtap="setTab">日记录</view>
-    <view class="seg-i {{tab === 'week' ? 'on' : ''}}" data-tab="week" bindtap="setTab">周记录</view>
-    <view class="seg-i {{tab === 'term' ? 'on' : ''}}" data-tab="term" bindtap="setTab">学期记录</view>
-    <view class="seg-i {{tab === 'year' ? 'on' : ''}}" data-tab="year" bindtap="setTab">学年记录</view>
+    <view class="seg-i pressable-sm {{tab === 'day' ? 'on' : ''}}" data-tab="day" bindtap="setTab">日记录</view>
+    <view class="seg-i pressable-sm {{tab === 'week' ? 'on' : ''}}" data-tab="week" bindtap="setTab">周记录</view>
+    <view class="seg-i pressable-sm {{tab === 'term' ? 'on' : ''}}" data-tab="term" bindtap="setTab">学期记录</view>
+    <view class="seg-i pressable-sm {{tab === 'year' ? 'on' : ''}}" data-tab="year" bindtap="setTab">学年记录</view>
   </view>
 
   <view wx:if="{{tab === 'day' && heat.length}}" class="card heat-card">
@@ -44,7 +44,7 @@
 
   <view wx:if="{{loading}}" class="empty card">加载中…</view>
   <block wx:elif="{{rows.length}}">
-    <view wx:for="{{rows}}" wx:key="key" class="card row" data-key="{{item.key}}" data-label="{{item.label}}" data-range="{{item.range}}" bindtap="goDetail">
+    <view wx:for="{{rows}}" wx:key="key" class="card row pressable-sm" data-key="{{item.key}}" data-label="{{item.label}}" data-range="{{item.range}}" bindtap="goDetail">
       <view class="row-hd">
         <text class="row-t">{{item.label}}</text>
         <text wx:if="{{item.current}}" class="row-tag">{{tab === 'day' ? '今天' : (tab === 'week' ? '本周' : (tab === 'term' ? '本学期' : '本学年'))}}</text>

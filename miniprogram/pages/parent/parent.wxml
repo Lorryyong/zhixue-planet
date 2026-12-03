@@ -17,14 +17,14 @@
         <view class="inp picker-inp"><text>{{relation}}</text><text class="picker-arrow">▾</text></view>
       </picker>
     </view>
-    <button class="btn primary full" loading="{{loading}}" bindtap="claim">认领孩子</button>
+    <button hover-class="press-hover" class="btn primary full" loading="{{loading}}" bindtap="claim">认领孩子</button>
   </view>
 
   <!-- ============ 已认领的孩子 ============ -->
   <view class="card" wx:if="{{children.length}}">
     <view class="sec-t">我的孩子</view>
     <view class="child-list">
-      <view wx:for="{{children}}" wx:key="openid" class="child-item {{activeChild === item.openid ? 'on' : ''}}" data-id="{{item.openid}}" bindtap="selectChild">
+      <view wx:for="{{children}}" wx:key="openid" class="child-item pressable-sm li-in {{activeChild === item.openid ? 'on' : ''}}" style="animation-delay:{{index < 8 ? index * 40 : 280}}ms" data-id="{{item.openid}}" bindtap="selectChild">
         <view class="ci-ic">🧒</view>
         <text class="ci-name">{{item.nickname || '孩子'}}</text>
         <text class="ci-rel" wx:if="{{item.relation}}">我是{{item.relation}}</text>
@@ -55,12 +55,12 @@
       </view>
     </view>
     <view wx:else class="empty">暂无薄弱知识点，继续保持 🎉</view>
-    <view class="refresh-link" bindtap="refreshReport">刷新周报 ›</view>
+    <view class="refresh-link pressable-sm" bindtap="refreshReport">刷新周报 ›</view>
   </view>
   <view wx:else class="card"><view class="empty">{{children.length ? '孩子完成几次打卡后，这里会生成本周学情周报' : '认领孩子后，这里会显示孩子的学情周报'}}</view></view>
 
   <view class="hint">监护人信息与周报仅用于本小程序内的学习反馈，数据存于云端并受《隐私与未成年人保护》条款保护，不会向第三方披露。</view>
 
   <!-- 解除绑定：页面最底部，仅在已认领孩子时出现，解除与当前选中孩子的绑定 -->
-  <view wx:if="{{activeChild}}" class="unbind-link" bindtap="unclaim">解除绑定</view>
+  <view wx:if="{{activeChild}}" class="unbind-link pressable-sm" bindtap="unclaim">解除绑定</view>
 </view>

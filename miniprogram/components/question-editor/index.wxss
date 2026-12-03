@@ -1,39 +1,50 @@
 /* 编辑弹窗（从 check 页抽取，组件内样式隔离） */
-.mask{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(9,12,26,.86);z-index:100;display:flex;align-items:center;justify-content:center;padding:32rpx}
-.dialog{background: var(--card);border-radius:28rpx;width:100%;max-height:88vh;overflow-y:auto;padding:32rpx}
+.mask{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(15,23,42,.6);z-index:100;display:flex;align-items:center;justify-content:center;padding:32rpx}
+/* P0-3 弹层进出（组件样式隔离，本地同口径定义）：遮罩淡入 200ms/淡出 180ms，居中弹窗 scale .96 进出 */
+.qe-in{animation:qeMaskIn 200ms ease-out both}
+.qe-out{animation:qeMaskOut 180ms ease-in both}
+@keyframes qeMaskIn{from{opacity:0}to{opacity:1}}
+@keyframes qeMaskOut{from{opacity:1}to{opacity:0}}
+.qe-dlg-in{animation:qeDlgIn 200ms cubic-bezier(0.22,0.61,0.36,1) both}
+.qe-dlg-out{animation:qeDlgOut 180ms ease-in both}
+@keyframes qeDlgIn{from{opacity:0;transform:scale(0.96)}to{opacity:1;transform:scale(1)}}
+@keyframes qeDlgOut{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(0.96)}}
+/* 减少动态：JS 侧已直切卸载，这里再兜底压掉入场动画 */
+.mask.rm,.mask.rm .dialog{animation-duration:0.01ms !important}
+.dialog{background:var(--card);border-radius:24rpx;width:100%;max-height:88vh;overflow-y:auto;padding:32rpx}
 .dlg-h{font-size:32rpx;font-weight:800;display:flex;justify-content:space-between;align-items:center;margin-bottom:24rpx;position:sticky;top:0;background: var(--card);z-index:2;padding-bottom:12rpx}
 .dlg-x{font-size:32rpx;color:var(--muted);padding:0 10rpx}
 .field{margin-bottom:26rpx}
-.field .lb{font-size:26rpx;color:#5a6180;font-weight:600;margin-bottom:12rpx}
+.field .lb{font-size:26rpx;color:#64748B;font-weight:600;margin-bottom:12rpx}
 .meta-3{display:flex;gap:20rpx}
 .meta-3 .meta-col{flex:1;min-width:0}
-.inp{width:100%;box-sizing:border-box;background: var(--soft);border:1rpx solid #e6e8f2;border-radius:14rpx;padding:22rpx 20rpx;font-size:28rpx;line-height:1.6;min-height:88rpx;color:#2b3050}
+.inp{width:100%;box-sizing:border-box;background:var(--soft);border:1rpx solid var(--line);border-radius:14rpx;padding:22rpx 20rpx;font-size:28rpx;line-height:1.6;min-height:88rpx;color:var(--ink)}
 .opt-row{display:flex;align-items:center;gap:12rpx;margin-bottom:10rpx}
-.opt-key{flex:0 0 56rpx;height:56rpx;line-height:56rpx;text-align:center;border-radius:14rpx;background: var(--soft);color:#5a6180;font-weight:700;font-size:26rpx}
+.opt-key{flex:0 0 56rpx;height:56rpx;line-height:56rpx;text-align:center;border-radius:14rpx;background:var(--soft);color:#64748B;font-weight:700;font-size:26rpx}
 .opt-key.sel{background:var(--brand);color:#fff}
 .opt-inp{flex:1}
-.picker-val{background: var(--soft);border:1rpx solid #e6e8f2;border-radius:14rpx;padding:22rpx 20rpx;font-size:28rpx;min-height:88rpx;line-height:1.6;color:#2b3050}
+.picker-val{background:var(--soft);border:1rpx solid var(--line);border-radius:14rpx;padding:22rpx 20rpx;font-size:28rpx;min-height:88rpx;line-height:1.6;color:var(--ink)}
 .blank-lb{flex:0 0 100rpx;font-size:26rpx;color:var(--muted)}
 .pt-edit{display:flex;gap:12rpx;margin-bottom:14rpx;align-items:center}
 .pt-name{flex:1}
 .pt-score{flex:0 0 140rpx}
-.kp-tip{font-size:21rpx;color:#98a0b8;line-height:1.5;margin:-4rpx 0 12rpx}
+.kp-tip{font-size:21rpx;color:var(--faint);line-height:1.5;margin:-4rpx 0 12rpx}
 .kp-edit-row{display:flex;align-items:center;gap:10rpx;margin-bottom:12rpx}
 .kp-edit-name{flex:1;min-width:0}
 .kp-edit-book{flex:0 0 220rpx;min-height:88rpx;padding:22rpx 14rpx;font-size:23rpx;text-align:center}
-.kp-del{flex:0 0 40rpx;text-align:center;color:#d9483b;font-size:28rpx;padding:8rpx}
+.kp-del{flex:0 0 40rpx;text-align:center;color:var(--red);font-size:28rpx;padding:8rpx}
 .dialog .save-edit{position:sticky;bottom:0;margin-top:12rpx}
 .dict-chips{display:flex;flex-wrap:wrap;gap:10rpx;margin-bottom:6rpx}
-.dict-chip{background: var(--soft);color:#3d47a8;border-radius:999rpx;padding:10rpx 18rpx;font-size:24rpx}
-.dict-chip-x{color:#d9483b;margin-left:10rpx;padding:0 4rpx}
-.dict-empty{color:#8992ab;font-size:24rpx;padding:8rpx 0}
+.dict-chip{background:var(--soft);color:var(--ink);border-radius:999rpx;padding:10rpx 18rpx;font-size:24rpx}
+.dict-chip-x{color:var(--red);margin-left:10rpx;padding:0 4rpx}
+.dict-empty{color:var(--faint);font-size:24rpx;padding:8rpx 0}
 .dict-panel{margin-top:12rpx}
-.dict-list{height:480rpx;margin-top:10rpx;border:1rpx solid #ececf4;border-radius:16rpx;padding:6rpx 0}
-.dict-block{font-size:23rpx;color:#8992ab;padding:14rpx 20rpx 4rpx;font-weight:600}
+.dict-list{height:480rpx;margin-top:10rpx;border:1rpx solid var(--line);border-radius:16rpx;padding:6rpx 0}
+.dict-block{font-size:23rpx;color:var(--faint);padding:14rpx 20rpx 4rpx;font-weight:600}
 .dict-item{padding:16rpx 20rpx;font-size:26rpx;color: var(--ink)}
-.dict-item.sel{background: var(--soft);color:#3d47a8;font-weight:600}
-.dict-sel-mark{float:right;color:#6C5CE7}
+.dict-item.sel{background:var(--soft);color:var(--gold-tx);font-weight:600}
+.dict-sel-mark{float:right;color:var(--gold-deep)}
 .slot-row{display:flex;align-items:center;gap:12rpx;margin-top:14rpx}
-.slot-lb{flex:0 0 96rpx;font-size:25rpx;color:#5b6a8c;font-weight:600}
+.slot-lb{flex:0 0 96rpx;font-size:25rpx;color:#64748B;font-weight:600}
 .slot-block{flex:0 0 200rpx;min-height:88rpx;padding:22rpx 12rpx;font-size:25rpx;text-align:center}
 .slot-item{flex:1;min-width:0;min-height:88rpx;padding:22rpx 14rpx;font-size:25rpx;text-align:center}

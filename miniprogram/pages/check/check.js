@@ -89,7 +89,7 @@ Page({
     wx.showModal({
       title: '删除题目',
       content: '确定删除第 ' + (this.data.qs.find(x => x.id === id) || {}).no + ' 题吗？已入库的题目会从题库中永久删除，不可恢复。',
-      confirmText: '删除', confirmColor: '#d92d20',
+      confirmText: '删除', confirmColor: '#EA580C',
       success: async (res) => {
         if (!res.confirm) return
         const done = (msg) => {
@@ -118,7 +118,7 @@ Page({
     wx.showModal({
       title: '删除试卷',
       content: '确定删除「' + g.original + '」（' + g.subject + '）的全部题目吗？删除后不可恢复。',
-      confirmText: '删除', confirmColor: '#d92d20',
+      confirmText: '删除', confirmColor: '#EA580C',
       success: async (res) => {
         if (!res.confirm) return
         wx.showLoading({ title: '删除中…' })

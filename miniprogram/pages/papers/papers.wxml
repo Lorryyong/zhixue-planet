@@ -1,34 +1,9 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <view class="hdr">
     <view class="hi">试卷中心<text class="small">共 {{totalCount}} 套 · 已启用 {{totalEnabled}} 套</text></view>
   </view>
 
   <view class="sec-row">
-    <text class="sec-t2">导入试卷</text>
-  </view>
-  <view class="import-card">
-    <view class="irow" bindtap="chooseImage">
-      <view class="iic" style="background:#e8f6ff">📷</view>
-      <text class="it">拍照 / 选图识别</text>
-      <text class="ibadge">AI</text>
-      <text class="arr">›</text>
-    </view>
-    <view class="irow" bindtap="chooseFile">
-      <view class="iic" style="background:#fdecec">📄</view>
-      <text class="it">导入 PDF 识别</text>
-      <text class="ibadge">AI</text>
-      <text class="arr">›</text>
-    </view>
-    <view class="irow" bindtap="onExcelTap">
-      <view class="iic" style="background:#e7f8e9">📊</view>
-      <text class="it">Excel 批量导入{{importing ? '（解析中…）' : ''}}</text>
-      <text class="ibadge blue">批量</text>
-      <text class="arr">›</text>
-    </view>
-  </view>
-  <view class="steps">导入 <text class="sarr">→</text> 校对 <text class="sarr">→</text> 确认入库</view>
-
-  <view class="sec-row imp-t">
     <text class="sec-t2">选择打卡的试卷</text>
     <view wx:if="{{sources.length}}" class="bulk-ops">
       <text class="bulk-btn" bindtap="onBulkToggle" data-v="on">全选</text>
@@ -40,24 +15,29 @@
   <!-- 科目常驻横滑（多选）；其余维度收进「筛选」弹层 -->
   <view class="rail-row">
     <scroll-view scroll-x class="rail" show-scrollbar="{{false}}">
-      <view class="chip {{subjectAll?'on':''}}" data-v="" bindtap="onFilterSubject">全部</view>
-      <view wx:for="{{subjectOptions}}" wx:key="*this" class="chip {{selSubject[item]?'on':''}}" data-v="{{item}}" bindtap="onFilterSubject">{{item}}</view>
+      <view class="chip pressable-sm {{subjectAll?'on':''}}" data-v="" bindtap="onFilterSubject">全部</view>
+      <view wx:for="{{subjectOptions}}" wx:key="*this" class="chip pressable-sm {{selSubject[item]?'on':''}}" data-v="{{item}}" bindtap="onFilterSubject">{{item}}</view>
     </scroll-view>
-    <view class="filter-btn" bindtap="openFilter">筛选<text wx:if="{{filterBadge}}" class="fbadge">{{filterBadge}}</text></view>
+    <view class="filter-btn pressable-sm" bindtap="openFilter">筛选<text wx:if="{{filterBadge}}" class="fbadge">{{filterBadge}}</text></view>
   </view>
 
   <view wx:if="{{activeTags.length}}" class="tags-row">
-    <view wx:for="{{activeTags}}" wx:key="label" class="atag" data-kind="{{item.kind}}" data-v="{{item.v}}" bindtap="onTagClose">{{item.label}}<text class="ax">✕</text></view>
+    <view wx:for="{{activeTags}}" wx:key="label" class="atag pressable-sm" data-kind="{{item.kind}}" data-v="{{item.v}}" bindtap="onTagClose">{{item.label}}<text class="ax">✕</text></view>
   </view>
 
   <view class="list-card">
-    <view wx:if="{{loadingSources}}" class="paper-empty">加载中…</view>
+    <!-- P1-7 骨架屏：首次拉取（无缓存）时以试卷行形状的微光骨架代替「加载中…」文字 -->
+    <view wx:if="{{loadingSources}}" class="skel-list">
+      <view class="skel skel-paper"></view>
+      <view class="skel skel-paper"></view>
+      <view class="skel skel-paper"></view>
+    </view>
     <view wx:elif="{{!sources.length}}" class="paper-empty">
       <view class="pe-ic">📄</view>
       <view>没有符合条件的试卷</view>
       <view wx:if="{{hasFilter}}" class="pe-btn" bindtap="resetFilter">清除筛选</view>
     </view>
-    <view wx:for="{{sources}}" wx:key="key" class="paper" bindtap="onSource" data-subject="{{item.subject}}" data-original="{{item.original}}" data-scope="{{item.scope || 'user'}}">
+    <view wx:for="{{sources}}" wx:key="key" class="paper pressable-sm li-in" style="animation-delay:{{index < 8 ? index * 40 : 280}}ms" bindtap="onSource" data-subject="{{item.subject}}" data-original="{{item.original}}" data-scope="{{item.scope || 'user'}}">
       <view class="thumb" style="background:{{item.iconBg}}"><image wx:if="{{item.img}}" class="ic-img" src="{{item.img}}" mode="aspectFit"></image><text wx:else>{{item.icon}}</text></view>
       <view class="info">
         <view class="b">{{item.original}}</view>
@@ -68,67 +48,72 @@
         </view>
       </view>
       <view class="side-ops" catchtap="noop">
-        <switch checked="{{item.enabled}}" color="#6C5CE7" bindchange="onToggle" data-subject="{{item.subject}}" data-original="{{item.original}}" data-scope="{{item.scope || 'user'}}" />
-        <view wx:if="{{item.scope !== 'system'}}" class="edit-link" catchtap="openMetaEdit" data-key="{{item.key}}">编辑</view>
+        <switch checked="{{item.enabled}}" color="#1E293B" bindchange="onToggle" data-subject="{{item.subject}}" data-original="{{item.original}}" data-scope="{{item.scope || 'user'}}" />
+        <view wx:if="{{item.scope !== 'system'}}" class="edit-link pressable-sm" catchtap="openMetaEdit" data-key="{{item.key}}">编辑</view>
       </view>
     </view>
   </view>
 
-  <!-- 次级筛选弹层：草稿编辑，完成才生效 -->
-  <view wx:if="{{showFilter}}" class="mask" bindtap="closeFilter" catchtouchmove="noop">
-    <view class="sheet" catchtap="noop">
+  <!-- 次级筛选弹层：草稿编辑，完成才生效。弹层 flex 列布局：标题/按钮固定，
+       中间筛选组放 scroll-view（flex:1 + height:0 显式高度链）承载滚动——
+       普通 view 的 overflow 在真机不滚，内容超高会被截断（2026-12-03 实证修复） -->
+  <view wx:if="{{showFilter}}" class="mask {{filterClosing ? 'mask-out' : 'mask-in'}}" bindtap="closeFilter" catchtouchmove="noop">
+    <view class="sheet filter-sheet {{filterClosing ? 'sheet-out' : 'sheet-in'}}" catchtap="noop">
       <view class="sheet-t">筛选</view>
 
+      <scroll-view scroll-y class="sheet-scroll" show-scrollbar="{{false}}">
       <view class="fgroup">
         <text class="flb">年级</text>
         <view class="chips">
-          <view class="chip {{dGradeAll?'on':''}}" data-v="" bindtap="onDraftGrade">全部</view>
-          <view wx:for="{{gradeOptions}}" wx:key="*this" class="chip {{dSelGrade[item]?'on':''}}" data-v="{{item}}" bindtap="onDraftGrade">{{item}}</view>
+          <view class="chip pressable-sm {{dGradeAll?'on':''}}" data-v="" bindtap="onDraftGrade">全部</view>
+          <view wx:for="{{gradeOptions}}" wx:key="*this" class="chip pressable-sm {{dSelGrade[item]?'on':''}}" data-v="{{item}}" bindtap="onDraftGrade">{{item}}</view>
         </view>
       </view>
       <view class="fgroup">
         <text class="flb">学期</text>
         <view class="chips">
-          <view class="chip {{dTermAll?'on':''}}" data-v="" bindtap="onDraftTerm">全部</view>
-          <view wx:for="{{termOptions}}" wx:key="*this" class="chip {{dSelTerm[item]?'on':''}}" data-v="{{item}}" bindtap="onDraftTerm">{{item}}</view>
+          <view class="chip pressable-sm {{dTermAll?'on':''}}" data-v="" bindtap="onDraftTerm">全部</view>
+          <view wx:for="{{termOptions}}" wx:key="*this" class="chip pressable-sm {{dSelTerm[item]?'on':''}}" data-v="{{item}}" bindtap="onDraftTerm">{{item}}</view>
         </view>
       </view>
       <view class="fgroup">
         <text class="flb">省市</text>
         <view class="chips">
-          <view class="chip {{dRegionAll?'on':''}}" data-v="" bindtap="onDraftRegion">全部</view>
-          <view wx:for="{{regionOptions}}" wx:key="*this" class="chip {{dSelRegion[item]?'on':''}}" data-v="{{item}}" bindtap="onDraftRegion">{{item}}</view>
+          <view class="chip pressable-sm {{dRegionAll?'on':''}}" data-v="" bindtap="onDraftRegion">全部</view>
+          <view wx:for="{{regionOptions}}" wx:key="*this" class="chip pressable-sm {{dSelRegion[item]?'on':''}}" data-v="{{item}}" bindtap="onDraftRegion">{{item}}</view>
         </view>
       </view>
       <view class="fgroup">
         <text class="flb">范围</text>
         <view class="chips">
-          <view wx:for="{{scopeOptions}}" wx:key="value" class="chip {{dScope===item.value?'on':''}}" data-v="{{item.value}}" bindtap="onDraftScope">{{item.label}}</view>
+          <view wx:for="{{scopeOptions}}" wx:key="value" class="chip pressable-sm {{dScope===item.value?'on':''}}" data-v="{{item.value}}" bindtap="onDraftScope">{{item.label}}</view>
         </view>
       </view>
       <view class="fgroup">
         <text class="flb">启用</text>
         <view class="chips">
-          <view wx:for="{{enabledOptions}}" wx:key="value" class="chip {{dEnabled===item.value?'on':''}}" data-v="{{item.value}}" bindtap="onDraftEnabled">{{item.label}}</view>
+          <view wx:for="{{enabledOptions}}" wx:key="value" class="chip pressable-sm {{dEnabled===item.value?'on':''}}" data-v="{{item.value}}" bindtap="onDraftEnabled">{{item.label}}</view>
         </view>
       </view>
       <view class="fgroup">
         <text class="flb">刷题</text>
         <view class="chips">
-          <view wx:for="{{brushedOptions}}" wx:key="value" class="chip {{dBrushed===item.value?'on':''}}" data-v="{{item.value}}" bindtap="onDraftBrushed">{{item.label}}</view>
+          <view wx:for="{{brushedOptions}}" wx:key="value" class="chip pressable-sm {{dBrushed===item.value?'on':''}}" data-v="{{item.value}}" bindtap="onDraftBrushed">{{item.label}}</view>
         </view>
       </view>
+      <view class="sheet-pad"></view>
+      </scroll-view>
 
       <view class="sheet-btns">
-        <view class="sbtn ghost" bindtap="resetDraft">重置</view>
-        <view class="sbtn primary" bindtap="applyFilter">完成</view>
+        <view class="sbtn pressable ghost" bindtap="resetDraft">重置</view>
+        <view class="sbtn pressable primary" bindtap="applyFilter">完成</view>
       </view>
     </view>
   </view>
 
   <!-- 元数据编辑弹层（仅我的试卷）：名称/科目/教材类型/年级/年份/地区，整组生效；内容较高，用 scroll-view 承载滚动（普通 view 的 overflow 在真机不滚） -->
-  <view wx:if="{{metaEdit}}" class="mask" bindtap="closeMetaEdit" catchtouchmove="noop">
-    <scroll-view scroll-y class="sheet meta-sheet" style="height:84vh" scroll-into-view="{{metaIntoView}}" catchtap="noop">
+  <view wx:if="{{metaEdit}}" class="mask {{metaClosing ? 'mask-out' : 'mask-in'}}" bindtap="closeMetaEdit" catchtouchmove="noop">
+    <scroll-view scroll-y class="sheet meta-sheet {{metaClosing ? 'sheet-out' : 'sheet-in'}}" style="height:84vh" scroll-into-view="{{metaIntoView}}" catchtap="noop">
       <view class="sheet-t">编辑试卷信息</view>
       <view class="fgroup">
         <text class="flb">试卷名称</text>
@@ -137,27 +122,27 @@
       <view class="fgroup">
         <text class="flb">科目</text>
         <view class="chips">
-          <view wx:for="{{metaEdit.subjectOptions}}" wx:key="*this" class="chip {{metaEdit.form.subject === item ? 'on' : ''}}" data-v="{{item}}" bindtap="onMetaSubject">{{item}}</view>
+          <view wx:for="{{metaEdit.subjectOptions}}" wx:key="*this" class="chip pressable-sm {{metaEdit.form.subject === item ? 'on' : ''}}" data-v="{{item}}" bindtap="onMetaSubject">{{item}}</view>
         </view>
       </view>
       <view class="fgroup">
         <text class="flb">教材类型</text>
         <view class="chips">
-          <view class="chip {{!metaEdit.form.textbook ? 'on' : ''}}" data-v="" bindtap="onMetaTextbook">未标注</view>
-          <view wx:for="{{metaEdit.books}}" wx:key="*this" class="chip {{metaEdit.form.textbook === item ? 'on' : ''}}" data-v="{{item}}" bindtap="onMetaTextbook">{{item}}</view>
+          <view class="chip pressable-sm {{!metaEdit.form.textbook ? 'on' : ''}}" data-v="" bindtap="onMetaTextbook">未标注</view>
+          <view wx:for="{{metaEdit.books}}" wx:key="*this" class="chip pressable-sm {{metaEdit.form.textbook === item ? 'on' : ''}}" data-v="{{item}}" bindtap="onMetaTextbook">{{item}}</view>
         </view>
       </view>
       <view class="fgroup">
         <text class="flb">年级</text>
         <view class="chips">
-          <view class="chip {{!metaEdit.form.grade ? 'on' : ''}}" data-v="" bindtap="onMetaGrade">未标注</view>
-          <view wx:for="{{metaEdit.gradeOptions}}" wx:key="*this" class="chip {{metaEdit.form.grade === item ? 'on' : ''}}" data-v="{{item}}" bindtap="onMetaGrade">{{item}}</view>
+          <view class="chip pressable-sm {{!metaEdit.form.grade ? 'on' : ''}}" data-v="" bindtap="onMetaGrade">未标注</view>
+          <view wx:for="{{metaEdit.gradeOptions}}" wx:key="*this" class="chip pressable-sm {{metaEdit.form.grade === item ? 'on' : ''}}" data-v="{{item}}" bindtap="onMetaGrade">{{item}}</view>
         </view>
       </view>
       <view class="fgroup">
         <text class="flb">学期</text>
         <view class="chips">
-          <view wx:for="{{metaEdit.termOptions}}" wx:key="v" class="chip {{metaEdit.form.term === item.v ? 'on' : ''}}" data-v="{{item.v}}" bindtap="onMetaTerm">{{item.label}}</view>
+          <view wx:for="{{metaEdit.termOptions}}" wx:key="v" class="chip pressable-sm {{metaEdit.form.term === item.v ? 'on' : ''}}" data-v="{{item.v}}" bindtap="onMetaTerm">{{item.label}}</view>
         </view>
       </view>
       <view class="fgroup meta-2col" id="metaYrRow">
@@ -171,8 +156,8 @@
         </view>
       </view>
       <view class="sheet-btns">
-        <view class="sbtn ghost" bindtap="closeMetaEdit">取消</view>
-        <view class="sbtn primary" bindtap="onMetaSave">保存</view>
+        <view class="sbtn pressable ghost" bindtap="closeMetaEdit">取消</view>
+        <view class="sbtn pressable primary" bindtap="onMetaSave">保存</view>
       </view>
       <!-- 底部留白：给 scroll-into-view 留出滚动余量，聚焦年份/地区时能把该行顶到键盘上方 -->
       <view style="height:260rpx"></view>

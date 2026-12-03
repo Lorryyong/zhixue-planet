@@ -77,7 +77,7 @@
 }
 
 .btn.primary {
-  background: #22c55e;
+  background: #10B981;
   color: #fff;
 }
 
@@ -122,7 +122,7 @@
   width: 72rpx;
   height: 72rpx;
   border: 8rpx solid #2b3358;
-  border-top-color: #22c55e;
+  border-top-color: #10B981;
   border-radius: 50%;
   animation: ai-spin .9s linear infinite;
 }

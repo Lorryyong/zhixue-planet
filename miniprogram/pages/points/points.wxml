@@ -57,7 +57,7 @@
       </view>
     </view>
     <view wx:else class="empty">还没有能量记录，去首页完成一次打卡吧 ✨</view>
-    <button class="btn ghost mini full" bindtap="goExplore">去探索我的星球 ›</button>
+    <button hover-class="press-hover" class="btn ghost mini full" bindtap="goExplore">去探索我的星球 ›</button>
   </view>
 
   <view class="hint">能量仅用于学习激励与星球装扮，不涉及任何付费。</view>

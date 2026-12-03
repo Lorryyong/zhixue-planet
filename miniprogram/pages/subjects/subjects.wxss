@@ -1,5 +1,5 @@
-/* 自定义导航栏（与系统栏同色 #6C5CE7） */
-.navbar{position:fixed;left:0;top:0;right:0;z-index:200;background:#6C5CE7}
+/* 自定义导航栏（与系统栏同色：规范墨蓝 #1E293B） */
+.navbar{position:fixed;left:0;top:0;right:0;z-index:200;background:#1E293B}
 .navbar-row{position:relative;height:44px;display:flex;align-items:center}
 .navbar-back{width:56px;height:44px;display:flex;align-items:center;justify-content:center}
 .navbar-arrow{width:11px;height:11px;border-left:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:rotate(45deg);margin-left:4px}
@@ -8,18 +8,18 @@
 .section{margin-bottom:28rpx}
 .sec-title{display:flex;align-items:baseline;gap:14rpx;font-size:30rpx;font-weight:800;color:var(--ink);margin:4rpx 0 16rpx}
 .sec-count{font-size:23rpx;font-weight:400;color:var(--muted)}
-.card{background: var(--card);border-radius:28rpx;box-shadow:0 10rpx 30rpx rgba(40,45,90,.06);padding:8rpx 24rpx}
+.card{background:var(--card);border:2rpx solid var(--line);border-radius:24rpx;box-shadow:0 4rpx 16rpx rgba(30,41,59,.04);padding:8rpx 24rpx}
 .card-tip{font-size:22rpx;color:var(--muted);line-height:1.6;padding:18rpx 0 6rpx}
 .sub-row{display:flex;align-items:center;justify-content:space-between;padding:22rpx 0;border-bottom:2rpx solid var(--line)}
 .sub-row:last-child{border-bottom:none}
 .sub-check{display:flex;align-items:center;gap:20rpx;flex:1}
-.box{width:40rpx;height:40rpx;border-radius:12rpx;border:3rpx solid #c9cfe0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:26rpx;font-weight:800;flex-shrink:0}
+.box{width:40rpx;height:40rpx;border-radius:12rpx;border:3rpx solid #DDD6C7;display:flex;align-items:center;justify-content:center;color:#fff;font-size:26rpx;font-weight:800;flex-shrink:0}
 .sub-row.on .box{background:var(--brand);border-color:var(--brand)}
 .sub-name{font-size:30rpx;font-weight:600}
 .sub-row:not(.on) .sub-name{color:var(--muted)}
-.ver-pick{font-size:24rpx;color:var(--brand);background:#EFEBFF;padding:12rpx 20rpx;border-radius:16rpx;font-weight:600}
+.ver-pick{font-size:24rpx;color:var(--gold-tx);background:var(--cream);padding:12rpx 20rpx;border-radius:16rpx;font-weight:600}
 .ver-pick .ar{margin-left:8rpx}
-.ver-off{font-size:22rpx;color:#c3c9d8}
+.ver-off{font-size:22rpx;color:var(--faint)}
 
 /* 打卡设置 */
 .cfg-card{padding:4rpx 24rpx}
@@ -31,8 +31,8 @@
 .chip{font-size:24rpx;color:var(--ink);background: var(--soft);border-radius:999rpx;padding:14rpx 26rpx;font-weight:600}
 .chip.on{color:#fff;background:var(--brand)}
 .plans{display:flex;flex-direction:column;gap:14rpx}
-.plan{display:block;border:2rpx solid #e6e8f2;border-radius:16rpx;padding:18rpx 22rpx;background:#fafbff}
-.plan.on{border-color:var(--brand);background:#EFEBFF}
+.plan{display:block;border:2rpx solid var(--line);border-radius:16rpx;padding:18rpx 22rpx;background:var(--card)}
+.plan.on{border-color:var(--brand);background:#FFFBEB}
 .plan-top{display:flex;align-items:center;justify-content:space-between}
 .plan-name{font-size:27rpx;font-weight:700;color:var(--ink)}
 .plan.on .plan-name{color:var(--brand)}
@@ -40,6 +40,6 @@
 .plan-gaps{font-size:22rpx;color:var(--muted);margin-top:8rpx}
 /* 底部吸附保存栏：不随页面滚动，适配安全区 */
 .wrap{padding-bottom:220rpx}
-.save-footer{position:fixed;left:0;right:0;bottom:0;z-index:120;background:var(--card);padding:18rpx 28rpx calc(18rpx + env(safe-area-inset-bottom));border-top:1rpx solid var(--line);box-shadow:0 -8rpx 28rpx rgba(40,45,90,.08)}
+.save-footer{position:fixed;left:0;right:0;bottom:0;z-index:120;background:var(--card);padding:18rpx 28rpx calc(18rpx + env(safe-area-inset-bottom));border-top:1rpx solid var(--line);box-shadow:0 -8rpx 28rpx rgba(30,41,59,.07)}
 .save-footer.theme-dark{box-shadow:0 -8rpx 28rpx rgba(0,0,0,.5)}
 .save-btn{margin-top:0}

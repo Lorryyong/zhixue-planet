@@ -64,7 +64,7 @@ Page({
       title: '学习设置未保存',
       content: '你修改了学习设置但还没保存。',
       confirmText: '保存退出',
-      confirmColor: '#07c160',
+      confirmColor: '#10B981',
       cancelText: '直接退出',
       cancelColor: '#e64340',
       success: (res) => {

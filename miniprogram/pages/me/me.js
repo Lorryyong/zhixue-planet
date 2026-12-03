@@ -71,6 +71,7 @@ Page({
   goSubjects() { wx.navigateTo({ url: '/pages/subjects/subjects' }) },
   goEnergy() { wx.navigateTo({ url: '/pages/energy/energy' }) },
   goPoints() { wx.navigateTo({ url: '/pages/points/points' }) },
+  goPlanet() { wx.navigateTo({ url: '/pages/planet/planet' }) },
   goPrivacy() { wx.navigateTo({ url: '/pages/privacy/privacy' }) },
   guideProfile() {
     wx.showModal({

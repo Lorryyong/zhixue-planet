@@ -1,19 +1,28 @@
 <view class="tabbar {{themeClass}}">
-  <!-- 选中实色底：单个滑块随 selected 平移，平滑跟随不跳变 -->
-  <view class="tab-slider-wrap" style="transform:translateX({{selected * 100}}%)">
-    <view class="tab-slider"></view>
-  </view>
+  <!-- P0-4 真滑动金线：一条绝对定位元素在栏内横滑（每项等宽 20%，translateX = 序号×100%）。
+       位置：bottom = 安全区 + 7rpx，正好落在各列 .dot 占位行（高 6rpx）的同一带内，
+       高度链与预览 82 的修复一致，不侵入文字区；.dot 只留透明占位保列高恒定。 -->
+  <view class="gold-line" style="transform: translateX({{selected * 100}}%)"><view class="gold-line-bar"></view></view>
   <view
     wx:for="{{list}}"
     wx:key="path"
-    class="tab-item {{selected === index ? 'on' : ''}}"
+    class="tab-item {{item.big ? 'big' : ''}} {{selected === index ? 'on' : ''}}"
     data-path="{{item.path}}"
     data-index="{{index}}"
     bindtap="onTap"
   >
-    <view class="ico-wrap">
-      <image class="ico" src="{{selected === index ? item.active : item.icon}}" mode="widthFix" />
-    </view>
-    <text class="txt">{{item.text}}</text>
+    <block wx:if="{{item.big}}">
+      <view class="big-circle">
+        <image class="big-ico" src="{{item.bigIcon}}" mode="widthFix" />
+      </view>
+      <text class="txt big-txt">{{item.text}}</text>
+    </block>
+    <block wx:else>
+      <view class="ico-wrap">
+        <image class="ico {{selected === index ? 'bounce' : ''}}" src="{{selected === index ? item.active : item.icon}}" mode="widthFix" />
+      </view>
+      <text class="txt">{{item.text}}</text>
+      <view class="dot"></view>
+    </block>
   </view>
 </view>

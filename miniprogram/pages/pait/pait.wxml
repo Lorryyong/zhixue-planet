@@ -1,0 +1,68 @@
+<view class="wrap {{themeClass}} page-in">
+<view class="hdr">
+<view class="hi">拍题
+<text class="small">单题拍进错题本，整张试卷也能拍下来导入</text>
+</view>
+</view>
+
+<!-- 分区一：拍单题 · 收进错题本 -->
+<view class="sec-row">
+<text class="sec-t2">拍单题 · 收进错题本</text>
+</view>
+
+<!-- 首屏主行动：拍照录错题（墨蓝主卡 + 星金大圆钮） -->
+<view class="shoot-card">
+<view class="sc-t">拍照录错题</view>
+<view class="sc-s">练习册、教辅上的错题，拍一张直接进错题本</view>
+<view class="sc-btn pressable-lg" bindtap="photoWrong" data-src="camera">
+<image class="sc-ico" src="/images/tab/camera-big-dark.png" mode="aspectFit"></image>
+</view>
+<view class="sc-btn-t">点这里拍照</view>
+<view class="sc-alt pressable" bindtap="photoWrong" data-src="album">从相册选一张 ›</view>
+</view>
+
+<!-- 流程说明：框选 → 识别 → 校对 → 入库 -->
+<view class="card steps">
+<view class="step"><text class="step-n">1</text><view class="step-main"><view class="step-t">框选一道题</view><view class="step-s">一张照片有多道题也没关系，一道一道框</view></view></view>
+<view class="step"><text class="step-n">2</text><view class="step-main"><view class="step-t">AI 识别</view><view class="step-s">自动读题干、选项和答案，匹配学科与知识点</view></view></view>
+<view class="step"><text class="step-n">3</text><view class="step-main"><view class="step-t">校对确认</view><view class="step-s">确认无误后进题库和错题本，明天起按遗忘曲线提醒重刷</view></view></view>
+</view>
+
+<!-- 去向：拍完去错题本看 -->
+<view class="go-card pressable-sm" bindtap="goWrong">
+<view class="re-main">
+<view class="go-t">去错题本看</view>
+<view class="go-s">{{totalCount? '现有 ' + totalCount + ' 道错题' + (dueCount? ' · ' + dueCount + ' 道待重刷': ''): '错题本还是空的，拍下第一道错题吧'}}</view>
+</view>
+<view class="go-ar">›</view>
+</view>
+
+<!-- 分区二：导入整张试卷（自试卷中心整体搬入，流程不变：导入 → 校对 → 确认入库） -->
+<view class="sec-row imp-sec">
+<text class="sec-t2">导入整张试卷</text>
+</view>
+<view class="import-card">
+<view class="irow pressable-sm" bindtap="chooseImage">
+<view class="iic" style="background:#ECFEFF">📷</view>
+<text class="it">拍照 / 选图识别</text>
+<text class="ibadge">AI</text>
+<text class="arr">›</text>
+</view>
+<view class="irow pressable-sm" bindtap="chooseFile">
+<view class="iic" style="background:#FFF7ED">📄</view>
+<text class="it">导入 PDF 识别</text>
+<text class="ibadge">AI</text>
+<text class="arr">›</text>
+</view>
+<view class="irow pressable-sm" bindtap="onExcelTap">
+<view class="iic" style="background:#ECFDF5">📊</view>
+<text class="it">Excel 批量导入{{importing ? '（解析中…）' : ''}}</text>
+<text class="ibadge blue">批量</text>
+<text class="arr">›</text>
+</view>
+</view>
+<view class="imp-steps">导入 <text class="sarr">→</text> 校对 <text class="sarr">→</text> 确认入库</view>
+
+<!-- 拍照识别草稿校对（复用 question-editor 组件） -->
+<question-editor visible="{{photoOpen}}" question="{{photoQuestion}}" showSubject="{{true}}" studentGrade="{{studentGrade}}" saving="{{photoSaving}}" saveText="确认加入错题本" bindsave="onPhotoEditorSave" bindcancel="closePhotoEditor"></question-editor>
+</view>

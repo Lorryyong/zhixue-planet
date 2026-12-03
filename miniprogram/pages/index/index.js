@@ -5,6 +5,7 @@ const cloud = require('../../utils/cloud.js')
 const auth = require('../../utils/auth.js')
 const settings = require('../../utils/settings.js')
 const grade = require('../../utils/grade.js')
+const motion = require('../../utils/motion.js')
 
 // 科目视觉：低饱和分科色标规范（UX 设计规范 02）
 // dot=分科细色点 / bg=低饱和浅底。纸感手账风下每科卡统一白纸底，仅用色点+浅底区分学科。
@@ -122,7 +123,8 @@ Page({
     streak: 0, acc: 0, conquered: 0, dueCount: 0, totalAnswered: 0,
     guideShow: false, guideS1: false, guideS2: false,
     taskDone: false, taskCount: 0, wrongCount: 0, bankCount: 0, taskSubject: '', taskLoading: false, taskPending: false, last: null,
-    rankRows: [], myRank: 0, myTotalEarned: 0, showRank: false,
+    rankRows: [], myRank: 0, myTotalEarned: 0, showRank: false, rankClosing: false,
+    booting: true, // P1-7：冷启动骨架（本地快照/科目就绪后由 _renderHome 置 false）
     doneCount: 0,
     // 打卡正确率曲线（最近30天滚动 vs 前30天，横向滚动）：数据来自 composeTask accuracyCurve，本地缓存秒显
     accCurve: null, accHasData: false, accPrevHas: false, accCanvasW: 300, accChartW: 300, accScrollLeft: 0, accCurAvg: null, accPrevAvg: null,
@@ -227,7 +229,7 @@ Page({
   goGuideStep(e) {
     const step = Number(e.currentTarget.dataset.step)
     if (step === 1) wx.navigateTo({ url: '/pages/subjects/subjects' })
-    else if (step === 2) wx.switchTab({ url: '/pages/papers/papers' })
+    else if (step === 2) wx.switchTab({ url: '/pages/pait/pait' })
   },
 
   dismissGuide() {
@@ -293,8 +295,13 @@ Page({
         // 三阶星级掌握度（UX 规范 03）：☆初识 / ★巩固中 / ✦已点亮。
         // 口径：今日已打卡=已点亮(3)；看板有题待刷=巩固中(1)；其余=初识(0)。
         const star = done ? 3 : ((entry && entry.count > 0) || (isCur && curTotal > 0) ? 1 : 0)
-        return Object.assign({ name, done, subText, btnDisabled, star }, subjMeta(name))
+        // P1-5：与上次渲染 diff——本次新由未点亮→点亮的星加 justLit（弹跳+光晕播一次）；
+        // 首帧只记录基线不标记，避免进页时全员假点亮。
+        const justLit = !!(this._prevDone && done && !this._prevDone[name])
+        return Object.assign({ name, done, justLit, subText, btnDisabled, star }, subjMeta(name))
       })
+      if (!this._prevDone) this._prevDone = {}
+      subjects.forEach(x => { this._prevDone[x.name] = x.done })
       const curIndex = Math.max(0, names.indexOf(this.data.subject))
       const g = s.gamification || {}
       // 首页统计：云端权威口径优先（login 快照），本地仅兜底
@@ -305,8 +312,8 @@ Page({
       // 待复习错题：与错题本页同一口径 store.isDue()（含学习日偏移），保证角标数字一致
       const dueCount = (s.wrongbook || []).filter(w => w.status === 'active' && store.isDue(w)).length
       try {
-        if (dueCount > 0) wx.setTabBarBadge({ index: 2, text: String(dueCount > 99 ? '99+' : dueCount) })
-        else wx.removeTabBarBadge({ index: 2 })
+        if (dueCount > 0) wx.setTabBarBadge({ index: 1, text: String(dueCount > 99 ? '99+' : dueCount) })
+        else wx.removeTabBarBadge({ index: 1 })
       } catch (e) {}
       const rank = buildRank(g)
       // 【防闪烁】subjects/curIndex 只在内容真的变了时才进 patch：
@@ -316,6 +323,8 @@ Page({
       let totalAnswered = 0
       try { totalAnswered = Number(wx.getStorageSync('zx_total_answers_v1')) || 0 } catch (e) {}
       const base = {
+        // P1-7：骨架只在「无用户快照且无科目」时显示；本地缓存就绪的首帧直接 false，不闪
+        booting: !(s.user || (subjects && subjects.length)),
         totalAnswered,
         rankRows: rank.rows, myRank: rank.myRank, myTotalEarned: rank.myTotalEarned,
         doneCount: subjects.filter(x => x.done).length, dueCount,
@@ -787,7 +796,8 @@ Page({
   goWrong() { wx.switchTab({ url: '/pages/wrong/wrong' }) },
   goMe() { wx.switchTab({ url: '/pages/me/me' }) },
   // 排行榜：首页只留一行入口，完整榜单在弹层里看（数据仍是 login 快照的 leaderboard）
-  openRank() { this.setData({ showRank: true }) },
-  closeRank() { this.setData({ showRank: false }) },
+  openRank() { this.setData({ showRank: true, rankClosing: false }) },
+  // P0-3：关闭先播 180ms 滑出/淡出动画再卸载（motion.closeSheet 统一时序，连点有守卫）
+  closeRank() { motion.closeSheet(this, 'showRank', 'rankClosing') },
   noop() {}
 })

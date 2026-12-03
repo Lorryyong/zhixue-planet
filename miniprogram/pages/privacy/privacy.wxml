@@ -8,26 +8,30 @@
   <view class="card">
     <view class="switch-row">
       <view class="sw-info"><view class="sw-t">未成年人模式</view><view class="sw-d">开启后关闭个性化推荐、在排行榜中匿名显示，并停止行为统计</view></view>
-      <switch checked="{{minorMode}}" bindchange="onMinor" color="#6C5CE7" />
+      <switch checked="{{minorMode}}" bindchange="onMinor" color="#1E293B" />
     </view>
     <view class="switch-row">
       <view class="sw-info"><view class="sw-t">匿名学习统计</view><view class="sw-d">允许匿名统计帮助改进题目与算法（不含个人信息）</view></view>
-      <switch checked="{{allowAnalytics}}" bindchange="onAnalytics" color="#6C5CE7" />
+      <switch checked="{{allowAnalytics}}" bindchange="onAnalytics" color="#1E293B" />
     </view>
     <view class="switch-row">
       <view class="sw-info"><view class="sw-t">个性化学习推荐</view><view class="sw-d">根据答题情况优先安排薄弱知识点的新题；关闭后随机出题</view></view>
-      <switch checked="{{allowPersonalization}}" bindchange="onPersonalization" color="#6C5CE7" />
+      <switch checked="{{allowPersonalization}}" bindchange="onPersonalization" color="#1E293B" />
     </view>
-    <button class="btn save-btn" bindtap="save" loading="{{saving}}">保存隐私设置</button>
+    <view class="switch-row">
+      <view class="sw-info"><view class="sw-t">减少动态效果</view><view class="sw-d">开启后停用页面切换、点亮、庆祝等非必要动画，只保留必要的状态变化</view></view>
+      <switch checked="{{reduceMotion}}" bindchange="onReduceMotion" color="#1E293B" />
+    </view>
+    <button hover-class="press-hover" class="btn save-btn" bindtap="save" loading="{{saving}}">保存隐私设置</button>
   </view>
 
   <!-- 数据说明 -->
   <view class="sec-t">我们收集哪些数据</view>
   <view class="card">
-    <view class="data-item"><view class="di-ic" style="background:#EFEBFF">🆔</view><view><view class="di-t">身份标识</view><view class="di-d">微信 openid（云端注入，前端不可伪造），用于隔离不同用户的学习数据。当前身份：{{identity}}</view></view></view>
-    <view class="data-item"><view class="di-ic" style="background:#e7f8e9">📝</view><view><view class="di-t">学习数据</view><view class="di-d">题目、作答记录、掌握度、错题本、能量等，仅用于本小程序的学习功能。</view></view></view>
-    <view class="data-item"><view class="di-ic" style="background:#f0eafd">👤</view><view><view class="di-t">资料信息</view><view class="di-d">昵称与头像由你主动设置，仅用于账号展示，可随时修改或清空。</view></view></view>
-    <view class="data-item"><view class="di-ic" style="background:#fff3de">👪</view><view><view class="di-t">家长信息</view><view class="di-d">监护人称呼与手机号（选填）仅用于周报反馈，不向第三方披露。</view></view></view>
+    <view class="data-item"><view class="di-ic" style="background:#FEF3C7">🆔</view><view><view class="di-t">身份标识</view><view class="di-d">微信 openid（云端注入，前端不可伪造），用于隔离不同用户的学习数据。当前身份：{{identity}}</view></view></view>
+    <view class="data-item"><view class="di-ic" style="background:#ECFDF5">📝</view><view><view class="di-t">学习数据</view><view class="di-d">题目、作答记录、掌握度、错题本、能量等，仅用于本小程序的学习功能。</view></view></view>
+    <view class="data-item"><view class="di-ic" style="background:#EEF2FF">👤</view><view><view class="di-t">资料信息</view><view class="di-d">昵称与头像由你主动设置，仅用于账号展示，可随时修改或清空。</view></view></view>
+    <view class="data-item"><view class="di-ic" style="background:#FEF3C7">👪</view><view><view class="di-t">家长信息</view><view class="di-d">监护人称呼与手机号（选填）仅用于周报反馈，不向第三方披露。</view></view></view>
   </view>
 
   <!-- 未成年人保护 -->
