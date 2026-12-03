@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <view class="hdr">
     <view class="hi">用户反馈错题清单<small>学生反馈的题目问题，处理后自动移出清单</small></view>
   </view>

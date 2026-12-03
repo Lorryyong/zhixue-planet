@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <!-- 管理员：页内页签（导入 / 试卷管理 / 用户管理互切） -->
   <view wx:if="{{isAdmin}}" class="seg">
     <view class="seg-i {{tab === 'import' ? 'on' : ''}}" data-tab="import" bindtap="setTab">题库导入</view>

@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <view class="hd">
     <view class="hi">积分规则与晋级路线<text class="small">每一次坚持，都在为星球积蓄能量</text></view>
   </view>

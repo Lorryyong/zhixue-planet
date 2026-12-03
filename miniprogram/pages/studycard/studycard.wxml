@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <view class="hd">
     <view class="hd-t">我的学情卡</view>
     <view class="hd-s">按日、周、学期、学年回顾你的学习记录</view>

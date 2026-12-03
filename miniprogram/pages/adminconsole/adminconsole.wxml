@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <view class="hdr">
     <view class="hi">管理端<small>仅管理员可访问，登录后管理题库与用户</small></view>
   </view>

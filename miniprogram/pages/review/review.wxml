@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <!-- 拉取科目中 -->
   <view wx:if="{{phase === 'loading'}}" class="card fin fin-in">
     <view class="dt">正在看看哪些错题到期了…</view>
