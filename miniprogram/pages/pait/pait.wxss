@@ -1,0 +1,46 @@
+/* 拍题 · 拍照录错题专属页：纸面手账卡 + 墨蓝主卡 + 星金大圆钮（UX 规范令牌） */
+
+/* 分区标题（与试卷中心同款） */
+.sec-row{display:flex;align-items:baseline;justify-content:space-between;margin:2rpx 0 18rpx}
+.sec-t2{font-size:31rpx;font-weight:800;color:var(--ink)}
+.imp-sec{margin-top:44rpx}
+
+/* 导入整张试卷列表卡（自试卷中心搬入，样式原样） */
+.import-card{background:var(--card);border:2rpx solid var(--line);border-radius:24rpx;box-shadow:0 4rpx 16rpx rgba(30,41,59,.04);padding:6rpx 28rpx}
+.irow{display:flex;align-items:center;gap:20rpx;padding:24rpx 0;border-bottom:2rpx solid var(--line)}
+.irow:last-child{border-bottom:none}
+.iic{width:72rpx;height:72rpx;border-radius:22rpx;display:flex;align-items:center;justify-content:center;font-size:34rpx;flex-shrink:0}
+.irow .it{flex:1;font-size:28rpx;font-weight:700;color:var(--ink)}
+.ibadge{font-size:20rpx;font-weight:700;color:var(--gold-tx);background:var(--cream);border-radius:999rpx;padding:4rpx 16rpx}
+.ibadge.blue{color:var(--em-tx);background:var(--em-soft)}
+.irow .arr{color:var(--muted);font-size:34rpx}
+.imp-steps{text-align:center;font-size:23rpx;color:var(--muted);margin-top:20rpx}
+.imp-steps .sarr{margin:0 10rpx;color:var(--faint)}
+
+/* 主行动卡：墨蓝深底，星金圆钮居中突出拍照动作 */
+.shoot-card{background:linear-gradient(135deg,#1E293B,#2D3D54);border-radius:24rpx;padding:36rpx 30rpx 30rpx;margin-bottom:24rpx;box-shadow:0 12rpx 28rpx rgba(30,41,59,.28);display:flex;flex-direction:column;align-items:center}
+.sc-t{font-size:36rpx;font-weight:800;color:#FFF8EA;letter-spacing:1rpx}
+.sc-s{font-size:24rpx;color:rgba(255,248,234,.75);margin-top:10rpx;text-align:center;line-height:1.5}
+.sc-btn{width:168rpx;height:168rpx;border-radius:50%;background:var(--gold);margin-top:30rpx;display:flex;align-items:center;justify-content:center;box-shadow:0 12rpx 30rpx rgba(245,158,11,.45),0 0 0 10rpx rgba(245,158,11,.18)}
+.sc-ico{width:92rpx;height:92rpx}
+.sc-btn-t{font-size:26rpx;font-weight:700;color:#FDE68A;margin-top:18rpx}
+.sc-alt{font-size:25rpx;font-weight:600;color:#FFF8EA;background:rgba(255,255,255,.16);border-radius:999rpx;padding:13rpx 30rpx;margin-top:22rpx}
+
+/* 流程说明 */
+.steps{padding:10rpx 30rpx}
+.step{display:flex;gap:18rpx;align-items:flex-start;padding:20rpx 0;border-bottom:2rpx solid var(--line)}
+.step:last-child{border-bottom:none}
+.step-n{width:44rpx;height:44rpx;border-radius:50%;background:var(--cream);color:var(--gold-tx);font-size:24rpx;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2rpx}
+.step-main{flex:1;min-width:0}
+.step-t{font-size:27rpx;font-weight:700;color:var(--ink)}
+.step-s{font-size:23rpx;color:var(--muted);margin-top:4rpx;line-height:1.55}
+
+/* 去向卡：去错题本 */
+.go-card{display:flex;align-items:center;gap:20rpx;background:var(--card);border:2rpx solid var(--line);border-radius:24rpx;box-shadow:0 4rpx 16rpx var(--shadow);padding:28rpx 30rpx}
+.re-main{flex:1;min-width:0}
+.go-t{font-size:30rpx;font-weight:800;color:var(--ink)}
+.go-s{font-size:23rpx;color:var(--muted);margin-top:6rpx}
+.go-ar{font-size:40rpx;color:var(--gold-deep);font-weight:700;flex-shrink:0}
+
+/* 深色皮肤：主卡保持墨蓝深底（更深一档），圆钮星金不变 */
+.theme-dark .shoot-card{background:linear-gradient(135deg,#141210,#23201a);box-shadow:0 12rpx 28rpx rgba(0,0,0,.6)}

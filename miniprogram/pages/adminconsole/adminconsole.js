@@ -120,7 +120,7 @@ Page({
     wx.showModal({
       title: '放弃管理员身份',
       content: '放弃后你将立即失去管理权限，需要其他管理员重新任命才能恢复。确定吗？',
-      confirmText: '放弃', confirmColor: '#d92d20',
+      confirmText: '放弃', confirmColor: '#EA580C',
       success: (res) => {
         if (!res.confirm) return
         cloud.call('adminAuth', { action: 'abandonAdmin' })
@@ -140,7 +140,7 @@ Page({
     wx.showModal({
       title: '取消管理员',
       content: '取消「' + name + '」的管理员权限？TA 将立即失去管理权限。',
-      confirmText: '取消权限', confirmColor: '#d92d20',
+      confirmText: '取消权限', confirmColor: '#EA580C',
       success: (res) => {
         if (!res.confirm) return
         cloud.call('adminAuth', { action: 'setAdmin', targetOpenid: oid, admin: false })

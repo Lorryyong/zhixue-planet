@@ -944,6 +944,71 @@ exports.main = async (event) => {
     }
   }
 
+  // ============ 动作：批量勾选启用/停用多套试卷（2026-12-03 提速） ============
+  // 入参 { items: [{ scope, subject, original }...], enabled }；一次调用内在服务端
+  // 逐套更新（每 10 套并发），客户端只需一次网络往返（原来全选 59 套要 59 次往返）。
+  // 语义与 setSourceEnabled 严格一致：只更新调用者本人名下（student_id=openid）的副本，
+  // 身份口径 = scope + subject + original（'未标注来源' 占位对应库里 original=''）。
+  // 返回 { ok: 成功套数, updated: 实际更新行数, failed: [{subject, original, scope, message}] }，
+  // failed 回显前端传入的原始值，供前端按身份回滚；失败原因随项返回，不静默。
+  if (action === 'setSourcesEnabled') {
+    const appDb = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })
+    const db = appDb.rdb()
+    try {
+      const items = Array.isArray(p.items) ? p.items : []
+      if (!items.length) return respond(event, { code: -1, message: '缺少 items' })
+      if (items.length > 200) return respond(event, { code: -1, message: '单次最多批量处理 200 套' })
+      const isEnabled = enabled !== false
+      // 去重：同一身份只更新一次（回显值保留首次出现的原始写法）
+      const seen = {}
+      const todo = []
+      items.forEach(function (it) {
+        if (!it) return
+        const key = (it.scope === 'system' ? 'system' : 'user') + '|' + (it.subject || '其他') + '|' + (it.original == null ? '' : String(it.original))
+        if (seen[key]) return
+        seen[key] = true
+        todo.push(it)
+      })
+      const failed = []
+      let okCount = 0
+      let updatedRows = 0
+      const runOne = async function (it) {
+        const rawSubject = it.subject
+        const rawOriginal = it.original
+        const rawScope = it.scope === 'system' ? 'system' : 'user'
+        if (!rawOriginal) {
+          failed.push({ subject: rawSubject, original: rawOriginal, scope: rawScope, message: '缺少来源字段' })
+          return
+        }
+        const subj = rawSubject || '其他'
+        const origVal = rawOriginal === '未标注来源' ? '' : rawOriginal
+        try {
+          const res = await db.from('zx_questions').update({ enabled: isEnabled })
+            .eq('student_id', studentId).eq('subject', subj).eq('original', origVal).eq('scope', rawScope)
+          // rdb() 的错误走 res.error（await 不抛），必须显式检查，否则失败会被当成功
+          if (res && res.error) {
+            failed.push({ subject: rawSubject, original: rawOriginal, scope: rawScope, message: (res.error && res.error.message) || '更新失败' })
+            return
+          }
+          okCount++
+          updatedRows += (res && Array.isArray(res.data) ? res.data.length : 0)
+        } catch (e) {
+          failed.push({ subject: rawSubject, original: rawOriginal, scope: rawScope, message: (e && e.message) || '更新失败' })
+        }
+      }
+      for (let i = 0; i < todo.length; i += 10) {
+        await Promise.all(todo.slice(i, i + 10).map(runOne))
+      }
+      if (okCount > 0) await invalidateSourcesCache(db, studentId)
+      if (!okCount) {
+        return respond(event, { code: -1, message: (failed[0] && failed[0].message) || '批量设置失败', failed, total: todo.length })
+      }
+      return respond(event, { code: 0, enabled: isEnabled, total: todo.length, ok: okCount, updated: updatedRows, failed })
+    } catch (e) {
+      return respond(event, { code: -1, message: e && e.message })
+    }
+  }
+
   // ============ 动作：加载某个「来源 + 学科」下的全部题目（供点击查看/编辑） ============
   if (action === 'loadSource') {
     const appDb = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })

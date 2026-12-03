@@ -10,13 +10,16 @@ const cloud = require('../../utils/cloud.js')
 const qt = require('../../utils/questionTypes.js')
 const track = require('../../utils/track.js')
 const badges = require('../../utils/badges.js')
+const motion = require('../../utils/motion.js')
 
 Page({
   data: {
     themeClass: theme.rootClass(),
     // 阶段：loading（拉科目）/ pick（选科）/ empty（无到期）/ quiz（逐题）/ done（小结）/ error
     phase: 'loading', subjects: [], totalDue: 0,
-    combo: 0,
+    combo: 0, selfClosing: false,
+    // 微动画状态（与 quiz 同口径）：切题过渡类、能量飘字、连对弹跳、攻克星爆、结算页滚动数字
+    qAnimCls: '', floatEnergy: 0, comboPop: false, burst: false, shownGranted: 0,
     subject: '',
     // 模式：review=快速复习（选科进场）/ similar=【P1】练同类题（错题本组好卷直达）
     mode: 'review',
@@ -227,18 +230,19 @@ Page({
       const stdIdx = m.answerKind === 'index' ? Number(q.answer) : -1
       opts = (q.options || []).map((o, j) => {
         let cls = 'opt'
+        // P1-1 选项反馈动画（与 quiz 同口径）：答对正确项 pop、答错所选项 shake；类名确定性计算防对账重播
+        let anim = ''
         if (res) {
           const selVal = res.sel
           const selArr = Array.isArray(selVal) ? selVal : [selVal]
-          if (m.answerKind === 'indexArray') {
-            if (answerArr.indexOf(j) >= 0) cls += ' right'
-            else if (selArr.indexOf(j) >= 0) cls += ' wrong'
-          } else {
-            if (j === stdIdx) cls += ' right'
-            else if (j === res.sel) cls += ' wrong'
-          }
+          const isRight = m.answerKind === 'indexArray' ? answerArr.indexOf(j) >= 0 : j === stdIdx
+          const isSel = selArr.indexOf(j) >= 0
+          if (isRight) cls += ' right'
+          else if (isSel) cls += ' wrong'
+          if (res.correct && isRight) anim = 'pop'
+          else if (!res.correct && isSel && !isRight) anim = 'shake'
         }
-        return { k: String.fromCharCode(65 + j), text: o, cls, idx: j, selected: cls.indexOf('sel') >= 0 }
+        return { k: String.fromCharCode(65 + j), text: o, cls, anim, idx: j, selected: cls.indexOf('sel') >= 0 }
       })
     }
     let correctText = ''
@@ -274,10 +278,18 @@ Page({
       pct: Math.round(idx / sess.questionIds.length * 100),
       nextLabel: idx + 1 >= sess.questionIds.length ? '完成复习 →' : '下一题 →',
       canSubmit: false, sel: -1, selArr: [], blankInputs: [], textAnswer: '',
-      needSelf: false, feedbackDone: false,
+      // 同 quiz：refresh 不重置 needSelf，避免打断自评弹窗的关闭动画（P0-3 时序）
+      feedbackDone: false,
+      qAnimCls: '',
       currentQId: q.id,
       // 【v1.9.38 需求4】当前题是否为混入的系统同类题（界面标注「同类题」）
       isSimilar: this.data.mode === 'similar' || ((sess.similarIds || []).indexOf(q.id) >= 0)
+    }, () => {
+      // P1-2 切题微过渡（与 quiz 同口径）：仅题号变化时播，对账 refresh 不重播
+      if (this._lastQIdx !== idx) {
+        this._lastQIdx = idx
+        this.setData({ qAnimCls: m.control === 'choice' ? 'go-x' : 'go-f' })
+      }
     })
   },
 
@@ -360,7 +372,7 @@ Page({
     if (r && r.needSelfGrade) {
       const pts = r.scoring_points || []
       this.setData({
-        needSelf: true, selfRef: r.reference, selfPoints: pts, selfQid: qid, selfAnswer: answer,
+        needSelf: true, selfClosing: false, selfRef: r.reference, selfPoints: pts, selfQid: qid, selfAnswer: answer,
         selfChecked: pts.map(() => false), selfGot: 0, selfTotalScore: pts.reduce((a, x) => a + (Number(x && x.score) || 0), 0)
       })
       return
@@ -369,6 +381,7 @@ Page({
     this.refresh()
     this._feedbackFx(!!(r && r.correct))
     wx.showToast({ title: r.correct ? '答对了 +2⚡' : '答错了，下次继续', icon: 'none' })
+    this._floatEnergy(r && r.granted, r && r.conqueredNow)
     this.showNewBadges(r && r.newBadges)
   },
 
@@ -395,6 +408,8 @@ Page({
           this._feedbackFx(r.correct)
           wx.showToast({ title: r.correct ? '更正：以云端判分答对' : '更正：以云端判分答错', icon: 'none' })
         }
+        // 仍停留在本题才飘字/星爆（已翻页则不在新题上误显上一题的能量）
+        this._floatEnergy(r.granted, r.conqueredNow)
       }
     }
     this.showNewBadges(r && r.newBadges)
@@ -405,6 +420,28 @@ Page({
     try { wx.vibrateShort({ type: correct ? 'light' : 'heavy' }) } catch (e) {}
     this._combo = correct ? (this._combo || 0) + 1 : 0
     this.setData({ combo: this._combo })
+    // P1-3：连对徽标轻弹（与 quiz 同口径）
+    if (correct && this._combo >= 2) {
+      this.setData({ comboPop: true })
+      if (this._comboTimer) clearTimeout(this._comboTimer)
+      this._comboTimer = setTimeout(() => this.setData({ comboPop: false }), 320)
+    }
+  },
+
+  // P1-3 能量飘字 + P2-1 攻克星爆（与 quiz 同口径）：只认云端回执 granted / conqueredNow
+  _floatEnergy(granted, conqueredNow) {
+    const g = Number(granted) || 0
+    if (g > 0) {
+      if (this._floatTimer) clearTimeout(this._floatTimer)
+      this.setData({ floatEnergy: 0 })
+      setTimeout(() => this.setData({ floatEnergy: g }), 30)
+      this._floatTimer = setTimeout(() => this.setData({ floatEnergy: 0 }), 1000)
+    }
+    if (conqueredNow) {
+      if (this._burstTimer) clearTimeout(this._burstTimer)
+      this.setData({ burst: true })
+      this._burstTimer = setTimeout(() => this.setData({ burst: false }), 700)
+    }
   },
 
   showNewBadges(ids) {
@@ -459,11 +496,12 @@ Page({
       wx.showToast({ title: '提交失败，请重试', icon: 'none' })
       return
     }
-    this.setData({ needSelf: false })
+    motion.closeSheet(this, 'needSelf', 'selfClosing')
     this.refresh()
     const correct = ratio >= 0.6
     this._feedbackFx(correct)
     wx.showToast({ title: correct ? '已记录：自评达标 +2⚡' : '已记录：自评未达标', icon: 'none' })
+    this._floatEnergy(r && r.granted, r && r.conqueredNow)
     this.showNewBadges(r && r.newBadges)
   },
 
@@ -476,10 +514,11 @@ Page({
       wx.showToast({ title: '提交失败，请重试', icon: 'none' })
       return
     }
-    this.setData({ needSelf: false })
+    motion.closeSheet(this, 'needSelf', 'selfClosing')
     this.refresh()
     this._feedbackFx(correct)
     wx.showToast({ title: correct ? '已记录：自评答对 +2⚡' : '已记录：自评答错', icon: 'none' })
+    this._floatEnergy(r && r.granted, r && r.conqueredNow)
     this.showNewBadges(r && r.newBadges)
   },
 
@@ -527,8 +566,11 @@ Page({
       sumTotal: (sess.questionIds || []).length,
       sumCorrect: correct,
       sumConquered: sess.sessionConquered || 0,
-      sumGranted: sess.sessionGranted || 0
+      sumGranted: sess.sessionGranted || 0,
+      shownGranted: 0
     })
+    // P1-3：结算页能量数字滚动（与 quiz 完成页共用 motion.animateNumber；数值=云端 granted 累计，不估算）
+    motion.animateNumber(this, 'shownGranted', sess.sessionGranted || 0)
     track.event('review_finish', { subject: sess.subject || '', total: (sess.questionIds || []).length, correct })
   },
 

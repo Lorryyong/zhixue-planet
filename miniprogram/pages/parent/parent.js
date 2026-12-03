@@ -85,7 +85,7 @@ Page({
     wx.showModal({
       title: '解除绑定',
       content: '解除后将无法再查看「' + name + '」的学情周报，确定解除吗？（孩子的绑定码不变，之后可重新认领）',
-      confirmText: '解除绑定', confirmColor: '#d92d20',
+      confirmText: '解除绑定', confirmColor: '#EA580C',
       success: (res) => {
         if (!res.confirm) return
         if (!cloud.isCloudReady()) return

@@ -9,10 +9,10 @@ const auth = require('../../utils/auth.js')
 const sl = require('../../utils/spaceLevels.js')
 
 const RULES = [
-  { img: '/images/icons/target.png', bg: '#e7f8e9', title: '答对一道题', delta: '+2', desc: '客观题自动判分，主观题经 AI 批改或自评通过' },
-  { img: '/images/icons/flag.png', bg: '#EFEBFF', title: '完成一科每日打卡', delta: '+20', desc: '当天该科的打卡题目全部作答完毕' },
-  { img: '/images/icons/medal.png', bg: '#fdecec', title: '攻克一道错题', delta: '+30', desc: '错题重刷连续答对、复习达标后即攻克，当场发放' },
-  { img: '/images/icons/bolt.png', bg: '#fff3de', title: '能量消费', delta: '消费', desc: '在探索页商城兑换能量补给与星球装扮，只扣余额' }
+  { img: '/images/icons/target.png', bg: '#ECFDF5', title: '答对一道题', delta: '+2', desc: '客观题自动判分，主观题经 AI 批改或自评通过' },
+  { img: '/images/icons/flag.png', bg: '#FEF3C7', title: '完成一科每日打卡', delta: '+20', desc: '当天该科的打卡题目全部作答完毕' },
+  { img: '/images/icons/medal.png', bg: '#FFF7ED', title: '攻克一道错题', delta: '+30', desc: '错题重刷连续答对、复习达标后即攻克，当场发放' },
+  { img: '/images/icons/bolt.png', bg: '#FEF3C7', title: '能量消费', delta: '消费', desc: '在探索页商城兑换能量补给与星球装扮，只扣余额' }
 ]
 
 Page({
@@ -60,5 +60,5 @@ Page({
     }
   },
 
-  goExplore() { wx.switchTab({ url: '/pages/planet/planet' }) }
+  goExplore() { wx.navigateTo({ url: '/pages/planet/planet' }) }
 })

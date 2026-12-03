@@ -2,10 +2,7 @@ const store = require('../../utils/store.js')
 const theme = require('../../utils/theme.js')
 const kdict = require('../../utils/kdict.js')
 const cloudStore = require('../../utils/cloudStore.js')
-const cloud = require('../../utils/cloud.js')
 const qt = require('../../utils/questionTypes.js')
-const auth = require('../../utils/auth.js')
-const grade = require('../../utils/grade.js')
 const pdfWriter = require('../../utils/pdfWriter.js')
 // 错因四分类：语义互斥、唯一；concept 为旧推断值，统一并入「知识盲区」
 const ET_MAP = { knowledge: '知识盲区', method: '解题方法', reading: '审题失误', calc: '计算失误', concept: '知识盲区' }
@@ -25,16 +22,16 @@ function adviceByDays(days) {
   return '建议 ' + days + ' 天后再练'
 }
 // 错因圆点色（列表元数据行用）
-const ET_COLOR = { knowledge: '#ff5c6c', concept: '#ff5c6c', method: '#6C5CE7', reading: '#ffb020', calc: '#22c7a9' }
+const ET_COLOR = { knowledge: '#EA580C', concept: '#EA580C', method: '#6366F1', reading: '#F59E0B', calc: '#0891B2' }
 // 科目视觉（与首页、试卷页同一套图标与底色）
 const SUBJ_META = {
-  '语文': { img: '/images/icons/chinese.png', icon: '📖', bg: '#fdecec' }, '数学': { img: '/images/icons/math.png', icon: '📐', bg: '#EAE5FF' },
-  '英语': { img: '/images/icons/english.png', icon: '🔤', bg: '#e8f6ff' }, '物理': { img: '/images/icons/physics.png', icon: '🧲', bg: '#e9f7f1' },
-  '化学': { img: '/images/icons/chemistry.png', icon: '🧪', bg: '#f0eafd' }, '生物': { img: '/images/icons/biology.png', icon: '🌿', bg: '#e7f8e9' },
-  '历史': { img: '/images/icons/history.png', icon: '📜', bg: '#fdf3e0' }, '地理': { img: '/images/icons/geography.png', icon: '🌍', bg: '#e4f5fb' },
-  '道德与法治': { img: '/images/icons/politics.png', icon: '⚖️', bg: '#fdeef4' }, '道法': { img: '/images/icons/politics.png', icon: '⚖️', bg: '#fdeef4' }
+  '语文': { img: '/images/icons/chinese.png', icon: '📖', bg: '#EFF6FF' }, '数学': { img: '/images/icons/math.png', icon: '📐', bg: '#FEF3C7' },
+  '英语': { img: '/images/icons/english.png', icon: '🔤', bg: '#ECFDF5' }, '物理': { img: '/images/icons/physics.png', icon: '🧲', bg: '#ECFEFF' },
+  '化学': { img: '/images/icons/chemistry.png', icon: '🧪', bg: '#EEF2FF' }, '生物': { img: '/images/icons/biology.png', icon: '🌿', bg: '#F7FEE7' },
+  '历史': { img: '/images/icons/history.png', icon: '📜', bg: '#FFF7ED' }, '地理': { img: '/images/icons/geography.png', icon: '🌍', bg: '#F7FEE7' },
+  '道德与法治': { img: '/images/icons/politics.png', icon: '⚖️', bg: '#FFF7ED' }, '道法': { img: '/images/icons/politics.png', icon: '⚖️', bg: '#FFF7ED' }
 }
-function subjMeta(name) { return SUBJ_META[name] || { icon: '📄', bg: '#EFEBFF' } }
+function subjMeta(name) { return SUBJ_META[name] || { icon: '📄', bg: '#F1F5F9' } }
 Page({
   data: {
     themeClass: theme.rootClass(),
@@ -58,19 +55,16 @@ Page({
     distAxes: [], distTotal: 0, distMax: 1, distHasRadar: false,
     totalCount: 0, activeCount: 0, conqueredCount: 0,
     distBars: [], distMore: 0, distExpanded: false,
-    // 详情弹窗（解析默认折叠：先答后看，P0-2）
-    detailOpen: false, detail: null, showAnalysis: false,
+    // 【UX 规范·错题列表】卡片原地展开（替代旧详情弹窗）：expandedQid=已展开的题，
+    // revealedQid=已点开解析的题（展开后仍先回忆、再看解析，两段式不变）
+    expandedQid: '', revealedQid: '', booting: true,
     errTypeOptions: ET_OPTIONS,
-    // 【P3】拍照录错题：识别草稿在 question-editor 里校对，确认后双写入库
-    photoOpen: false, photoQuestion: null, photoSaving: false,
-    // 学生当前年级（需求3：拍照录题年级默认值）
-    studentGrade: '',
     // 【P1】练同类题组卷中（防重复点）
     similarBusy: false
   },
   onShow() {
     this.setData({ themeClass: theme.rootClass() }); theme.applySystem();
-    const _tb = this.getTabBar && this.getTabBar(); if (_tb) _tb.setData({ selected: 2 });
+    const _tb = this.getTabBar && this.getTabBar(); if (_tb) _tb.setData({ selected: 1 });
     this._tabVisible = true
     kdict.ALL_SUBJECTS.forEach(function (x) { kdict.load(x) })
     this.refresh()
@@ -86,8 +80,8 @@ Page({
   _setTabBadge(show) {
     try {
       const n = this.data.dueCount || 0
-      if (show && n > 0) wx.setTabBarBadge({ index: 2, text: String(n > 99 ? '99+' : n) })
-      else wx.removeTabBarBadge({ index: 2 })
+      if (show && n > 0) wx.setTabBarBadge({ index: 1, text: String(n > 99 ? '99+' : n) })
+      else wx.removeTabBarBadge({ index: 1 })
     } catch (e) {}
   },
   _syncTabBar() {
@@ -119,6 +113,12 @@ Page({
         stabText: (Number(w.stability) > 0 && w.status !== 'conquered') ? (adviceByDays(w.stability) + ' · 记得越牢间隔越长') : '',
         stabShort: (Number(w.stability) > 0 && w.status !== 'conquered') ? adviceByDays(w.stability) : '',
         conquered, statusKey: conquered ? 'conquered' : 'active',
+        // 三阶星级（UX 规范 03）：☆☆☆ 待重刷 / ★☆☆~★★☆ 巩固中（按连对数）/ ✦✦✦ 已点亮（已攻克）
+        starGlyph: conquered ? '✦✦✦' : (w.continuousCorrect >= 2 ? '★★☆' : (w.continuousCorrect === 1 ? '★☆☆' : '☆☆☆')),
+        // P2：逐星拆分供展开时错峰绽放（仅已攻克的 ✦✦✦ 在 .open 下播 sgPop，见 wrong.wxss）
+        starsArr: (conquered ? '✦✦✦' : (w.continuousCorrect >= 2 ? '★★☆' : (w.continuousCorrect === 1 ? '★☆☆' : '☆☆☆'))).split(''),
+        starLabel: conquered ? '已点亮' : (w.continuousCorrect >= 1 ? '巩固中' : '待重刷'),
+        starCls: conquered ? 'lit' : (w.continuousCorrect >= 1 ? 'mid' : 'todo'),
         due: store.isDue(w) && !conquered,
         dueLabel: store.fmtDue(w),
         wrongCount: w.wrongCount, continuousCorrect: w.continuousCorrect,
@@ -153,14 +153,10 @@ Page({
       subject = Object.keys(activeBySubj).sort((a, b) => activeBySubj[b] - activeBySubj[a])[0] || subjectOptions[0] || ''
     }
 
-    // 学生当前年级（按设置年份自动升级），供拍照录题编辑器默认填充
-    let studentGrade = ''
-    try {
-      const pf = auth.getProfile() || {}
-      studentGrade = grade.currentLabel(pf.grade_index, pf.grade_base_year) || ''
-    } catch (e) {}
     // 【统一口径】所有统计从同一 allList 派生
     this.setData({
+      // P1-7：冷启动骨架——无用户快照且错题本为空时先骨架（有缓存则首帧直接 false）
+      booting: !(s.user || allList.length),
       allList,
       subjectOptions, errorOptions, statusOptions,
       dueCount: allList.filter(x => x.due).length,
@@ -168,7 +164,7 @@ Page({
       totalCount: allList.length,
       activeCount: allList.filter(x => !x.conquered).length,
       conqueredCount: allList.filter(x => x.conquered).length,
-      subject, studentGrade
+      subject
     }, () => {
       this._syncTabBar()
       this._localFilter(); this._applyDist()
@@ -319,44 +315,46 @@ Page({
     this.setData({ filterError: '', filterStatus: '', filterTag: '' }, () => this._localFilter())
   },
 
-  // 点击错题：打开详情弹窗（解析默认折叠，先自己想/重做，再看解析）
-  openDetail(e) {
+  // 【UX 规范·错题列表】点卡片头部：原地展开/收起（同时只展开一道；切换题目时解析回到「先回忆」折叠态）
+  toggleExpand(e) {
     const qid = e.currentTarget.dataset.qid
-    const item = this.data.allList.find(x => x.qid === qid)
-    if (!item) return
-    this.setData({ detailOpen: true, detail: item, showAnalysis: false })
+    if (!qid) return
+    if (this.data.expandedQid === qid) {
+      this.setData({ expandedQid: '', revealedQid: '' })
+    } else {
+      this.setData({ expandedQid: qid, revealedQid: '' })
+    }
   },
-  closeDetail() {
-    this.setData({ detailOpen: false, detail: null, showAnalysis: false }, () => {
-      // canvas 被 wx:if 移除后重建，需重绘（需求1 防原生组件穿透）
-      if (this.data.distHasRadar) setTimeout(() => this._applyDist(), 50)
-    })
+  // 展开区内：点开/收起答案与解析（核心交互：先回忆再看）
+  toggleReveal() {
+    const qid = this.data.expandedQid
+    if (!qid) return
+    this.setData({ revealedQid: this.data.revealedQid === qid ? '' : qid })
   },
-  // 【v1.9.51】原地平滑展开/收起答案与解析（核心交互：先回忆再看）
-  toggleAnalysis() { this.setData({ showAnalysis: !this.data.showAnalysis }) },
-  // 详情里改选错因：云端落库（失败则只改本地），列表标签同步刷新
+  // 展开区里改选错因：云端落库（失败则只改本地），列表标签同步刷新
   async pickDetailErrorType(e) {
     const v = e.currentTarget.dataset.v
-    const d = this.data.detail
-    if (!v || !d || v === d.detailErrType) return
-    try { await cloudStore.setErrorType(d.qid, v) } catch (err) {
+    const qid = e.currentTarget.dataset.qid
+    if (!v || !qid) return
+    const d = (this.data.allList || []).find(x => x.qid === qid)
+    if (!d || v === d.detailErrType) return
+    try { await cloudStore.setErrorType(qid, v) } catch (err) {
       const s = store.getState()
-      const w = s.wrongbook.find(x => x.questionId === d.qid)
+      const w = s.wrongbook.find(x => x.questionId === qid)
       if (w) { w.errorType = v; w.errorTypeSource = 'self'; store.saveState(s) }
     }
-    const nd = Object.assign({}, d, { errorType: v, detailErrType: v, errorLabel: ET_MAP[v] || '其他' })
-    const allList = (this.data.allList || []).map(x => x.qid === d.qid ? Object.assign({}, x, { errorType: v, detailErrType: v, errorLabel: ET_MAP[v] || '其他' }) : x)
-    this.setData({ detail: nd, allList }, () => this._localFilter())
+    const allList = (this.data.allList || []).map(x => x.qid === qid ? Object.assign({}, x, { errorType: v, detailErrType: v, errorLabel: ET_MAP[v] || '其他' }) : x)
+    this.setData({ allList }, () => this._localFilter())
   },
   noop() {},
 
-  // 【练同类题 / 卡片快捷重做】以某道错题的主知识点为锚，云端从自有题池抽同类题组一轮练习；
-  // 卡片传 data-qid，详情弹窗不带参数时用 detail.qid。不足 2 道如实提示不组卷。
+  // 【练同类题】以某道错题的主知识点为锚，云端从自有题池抽同类题组一轮练习；
+  // 入口在展开区内，qid 由 data-qid 传入。不足 2 道如实提示不组卷。
   async practiceSimilar(e) {
     if (this.data.similarBusy) return
-    const qid = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.qid) || (this.data.detail && this.data.detail.qid)
+    const qid = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.qid
     if (!qid) return
-    const item = (this.data.allList || []).find(x => x.qid === qid) || this.data.detail || {}
+    const item = (this.data.allList || []).find(x => x.qid === qid) || {}
     this.setData({ similarBusy: true })
     wx.showLoading({ title: '正在找同类题…' })
     try {
@@ -371,110 +369,11 @@ Page({
         })
         return
       }
-      this.setData({ detailOpen: false, detail: null })
       wx.navigateTo({ url: '/pages/review/review?mode=similar' })
     } catch (e) {
       wx.hideLoading()
       this.setData({ similarBusy: false })
       wx.showToast({ title: (e && e.message) || '组卷失败，请稍后重试', icon: 'none' })
-    }
-  },
-
-  // 【P3 拍照录错题】拍一张（可能含多道题）→ 手工裁剪框一道 → AI 识别 → 校对 → 入库；
-  // 同一张照片可继续框下一道，按顺序逐题确认录入。
-  photoWrong() {
-    wx.chooseMedia({
-      count: 1, mediaType: ['image'], sourceType: ['camera', 'album'], sizeType: ['original'],
-      success: (res) => {
-        const f = res.tempFiles && res.tempFiles[0]
-        if (!f) return
-        // 记住这张原图，整批多题都基于它反复裁剪
-        this._photoSrc = f.tempFilePath
-        this._photoIdx = 1
-        this._openCrop()
-      },
-      fail: () => {}
-    })
-  },
-
-  // 打开裁剪页框一道题（同一原图可重复进入）
-  _openCrop() {
-    wx.navigateTo({
-      url: '/pages/crop/crop',
-      success: (nav) => {
-        if (!nav || !nav.eventChannel) return
-        nav.eventChannel.emit('cropInit', {
-          src: this._photoSrc,
-          subject: this.data.subject || '',
-          batchMode: true,
-          batchIndex: this._photoIdx || 1
-        })
-        // 裁剪页已完成裁剪 + AI 识别 → 拿到草稿打开校对弹窗
-        nav.eventChannel.once('cropDraft', (d) => {
-          const draft = (d && d.draft) || {}
-          if (!draft.subject) draft.subject = this.data.subject || '数学'
-          this.setData({ photoOpen: true, photoQuestion: draft })
-        })
-        // 用户在裁剪页点「结束录入」→ 结束整批
-        nav.eventChannel.once('cropAbort', () => {
-          this._endPhotoBatch(false)
-        })
-      },
-      fail: () => {}
-    })
-  },
-
-  // 结束整批录入
-  _endPhotoBatch(showToast) {
-    this._photoSrc = ''
-    this._photoIdx = 0
-    this.setData({ photoOpen: false, photoQuestion: null, photoSaving: false }, () => {
-      if (this.data.distHasRadar) setTimeout(() => this._applyDist(), 50)
-    })
-    if (showToast) wx.showToast({ title: '已加入错题本', icon: 'none' })
-  },
-
-  // 一道题处理完（保存或跳过）后，询问是否继续框下一道
-  _askNextPhoto(justSaved, duplicated) {
-    wx.showModal({
-      title: !justSaved ? '已跳过这道题' : (duplicated ? '这道题已在错题本' : '第 ' + (this._photoIdx || 1) + ' 道已录入'),
-      content: '这张照片里还有其他题要录入吗？点「下一道」框选并录入下一道，或点「结束」完成本次录入。',
-      confirmText: '下一道',
-      cancelText: '结束',
-      success: (r) => {
-        if (r.confirm) {
-          this._photoIdx = (this._photoIdx || 1) + 1
-          this._openCrop()
-        } else {
-          this._endPhotoBatch(justSaved && !duplicated)
-        }
-      }
-    })
-  },
-
-  closePhotoEditor() {
-    if (this.data.photoSaving) return
-    this.setData({ photoOpen: false, photoQuestion: null, photoSaving: false }, () => {
-      if (this.data.distHasRadar) setTimeout(() => this._applyDist(), 50)
-    })
-    // 取消校对 = 跳过这道题，询问是否继续下一道
-    this._askNextPhoto(false, false)
-  },
-  async onPhotoEditorSave(ev) {
-    const base = this.data.photoQuestion || {}
-    const patch = (ev && ev.detail && ev.detail.patch) || {}
-    const full = Object.assign({}, base, patch)
-    this.setData({ photoSaving: true })
-    try {
-      const r = await cloudStore.addWrongQuestion(full)
-      this.setData({ photoOpen: false, photoQuestion: null, photoSaving: false })
-      this.refresh()
-      if (this.data.distHasRadar) setTimeout(() => this._applyDist(), 50)
-      // 询问是否继续录入这张照片里的下一道题
-      this._askNextPhoto(true, !!(r && r.duplicated))
-    } catch (e) {
-      this.setData({ photoSaving: false })
-      wx.showToast({ title: (e && e.message) || '入库失败，请重试', icon: 'none' })
     }
   },
 

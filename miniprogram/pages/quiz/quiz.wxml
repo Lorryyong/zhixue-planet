@@ -1,40 +1,42 @@
-<view class="wrap {{themeClass}}">
-  <view wx:if="{{loading}}" class="card fin">
+<view class="wrap {{themeClass}} page-in">
+  <view wx:if="{{loading}}" class="card fin fin-in">
     <image class="state-ic" src="/images/icons/gear.png"></image>
     <view class="dt">正在生成今日题目…</view>
     <view class="hint">云端正在按你的掌握度智能组卷</view>
   </view>
 
-  <view wx:elif="{{empty}}" class="card fin">
+  <view wx:elif="{{empty}}" class="card fin fin-in">
     <image class="state-ic" src="/images/icons/flag.png"></image>
     <view class="dt">暂无可用题目</view>
     <view class="hint">{{emptyMsg || '请先在「试卷」页上传并确认该科试卷，或切换有题的科目'}}</view>
-    <button class="btn ghost" style="margin-top:16rpx" bindtap="goHome">返回首页</button>
+    <button hover-class="press-hover" class="btn ghost" style="margin-top:16rpx" bindtap="goHome">返回首页</button>
   </view>
 
-  <view wx:elif="{{done}}" class="card fin">
+  <view wx:elif="{{done}}" class="card fin fin-in">
     <image class="state-ic" src="/images/icons/trophy.png"></image>
     <view class="dt">打卡完成！</view>
     <view class="hint">答对 {{last.correct}}/{{last.total}} 题 · +{{shownEnergy}}⚡</view>
-    <button class="btn" style="margin-top:28rpx" bindtap="goDayStudy">查看今日学情</button>
-    <button class="btn ghost" style="margin-top:16rpx" bindtap="shareDone">生成分享卡</button>
-    <button class="btn ghost" style="margin-top:16rpx" bindtap="goHome">返回首页</button>
+    <button hover-class="press-hover" class="btn" style="margin-top:28rpx" bindtap="goDayStudy">查看今日学情</button>
+    <button hover-class="press-hover" class="btn ghost" style="margin-top:16rpx" bindtap="shareDone">生成分享卡</button>
+    <button hover-class="press-hover" class="btn ghost" style="margin-top:16rpx" bindtap="goHome">返回首页</button>
   </view>
 
   <block wx:else>
     <view class="quiz-top">
       <view class="c"><text class="b">{{idx}}</text> / {{total}}</view>
-      <view wx:if="{{combo >= 2}}" class="combo"><image class="combo-ic" src="/images/icons/flame.png"></image><text>连对 {{combo}}</text></view>
+      <view wx:if="{{combo >= 2}}" class="combo {{comboPop ? 'pop' : ''}}"><image class="combo-ic" src="/images/icons/flame.png"></image><text>连对 {{combo}}</text></view>
       <text class="tag {{srcClass}}">{{src}}</text>
       <text class="tag qtype">{{qTypeLabel}}</text>
     </view>
     <view class="quiz-prog"><view class="fill" style="width:{{pct}}%"></view></view>
     <view wx:if="{{metaText}}" class="q-meta">{{metaText}}</view>
+    <!-- P1-2 切题微过渡包裹层：题干+作答区整体；go-x 横移淡入（选择题）/ go-f 只淡入（填空·主观） -->
+    <view class="qwrap {{qAnimCls}}">
     <view class="quiz-stem">{{stem}}</view>
 
     <!-- 选择题：单选 / 判断（单选样式）/ 多选 -->
     <block wx:if="{{control === 'choice'}}">
-      <view wx:for="{{opts}}" wx:key="idx" class="{{item.cls}}" bindtap="selectOpt" data-idx="{{item.idx}}">
+      <view wx:for="{{opts}}" wx:key="idx" class="{{item.cls}} {{item.anim}}" bindtap="selectOpt" data-idx="{{item.idx}}">
         <view class="k">{{item.k}}</view><view class="opt-text">{{item.text}}</view>
         <view wx:if="{{isMulti && item.selected}}" class="multi-ck">✓</view>
       </view>
@@ -58,9 +60,11 @@
                 placeholder="在这里输入你的解答…" maxlength="-1" auto-height />
       <view wx:if="{{showFb}}" class="fb-a" style="margin-top:12rpx">参考答案：{{correctText}}</view>
     </block>
+    </view><!-- /qwrap -->
 
     <view wx:if="{{showFb}}" class="feedback {{correct ? 'ok' : 'no'}}">
-      <view class="fb-t">{{correct ? '✓ 答对了！' : '✗ 答错了，已加入错题本'}}</view>
+      <view class="fb-t">{{correct ? '✓ 答对了！' : '✗ 答错了，已加入错题本'}}<text wx:if="{{floatEnergy}}" class="e-float">+{{floatEnergy}} ⚡</text></view>
+      <view wx:if="{{burst}}" class="burst"><text class="bs b1">✦</text><text class="bs b2">✦</text><text class="bs b3">✦</text><text class="bs-txt">这道错题攻克啦！</text></view>
       <view wx:if="{{scoreText}}" class="fb-score">得分 {{scoreText}} · {{gradedBy === 'ai' ? 'AI 阅卷' : (gradedBy === 'self' ? '学生自评' : '自动判分')}}</view>
       <view wx:if="{{aiComment}}" class="fb-ai">阅卷点评：{{aiComment}}</view>
       <view class="fb-a">{{analysis}}</view>
@@ -68,20 +72,20 @@
         <view class="fb-err-t">这次为什么错？点选后会按错因对症安排复习（不选也可以）</view>
         <view wx:if="{{aiErrPending}}" class="fb-err-ai">🤖 AI 猜测已帮你预选：点一下选中的那项确认，或改选其他</view>
         <view class="fb-err-chips">
-          <view wx:for="{{errTypeOptions}}" wx:key="v" class="etchip {{errType === item.v ? 'on' : ''}}" data-v="{{item.v}}" bindtap="pickErrorType">{{item.label}}</view>
+          <view wx:for="{{errTypeOptions}}" wx:key="v" class="etchip pressable-sm {{errType === item.v ? 'on' : ''}}" data-v="{{item.v}}" bindtap="pickErrorType">{{item.label}}</view>
         </view>
       </view>
       <view class="fb-d">知识点变化：{{deltaText}}</view>
     </view>
 
-    <button wx:if="{{showFb}}" class="btn" style="margin-top:12rpx" bindtap="nextQ">{{nextLabel}}</button>
-    <button wx:else class="btn" style="margin-top:12rpx" disabled="{{!canSubmit || submitting}}" bindtap="submitQ">{{submitting ? '批改中…' : '提交答案'}}</button>
+    <button hover-class="press-hover" wx:if="{{showFb}}" class="btn" style="margin-top:12rpx" bindtap="nextQ">{{nextLabel}}</button>
+    <button hover-class="press-hover" wx:else class="btn" style="margin-top:12rpx" disabled="{{!canSubmit || submitting}}" bindtap="submitQ">{{submitting ? '批改中…' : '提交答案'}}</button>
     <view class="err-report" bindtap="onReportError">{{feedbackDone ? '✓ 已反馈' : '题目有误？点此反馈'}}</view>
   </block>
 
   <!-- 主观题 AI 不可用时的自评弹窗 -->
-  <view wx:if="{{needSelf}}" class="mask">
-    <view class="dialog" catchtap="">
+  <view wx:if="{{needSelf}}" class="mask {{selfClosing ? 'mask-out' : 'mask-in'}}">
+    <view class="dialog {{selfClosing ? 'dlg-out' : 'dlg-in'}}" catchtap="">
       <view class="dlg-h">对照参考答案自评</view>
       <view class="field">
         <view class="lb">参考答案</view>
@@ -89,20 +93,20 @@
       </view>
       <view wx:if="{{selfPoints.length}}" class="field">
         <view class="lb">评分要点（点选你答到的）</view>
-        <view wx:for="{{selfPoints}}" wx:key="index" class="pt-row {{selfChecked[index] ? 'on' : ''}}" data-i="{{index}}" bindtap="togglePoint">
+        <view wx:for="{{selfPoints}}" wx:key="index" class="pt-row pressable-sm {{selfChecked[index] ? 'on' : ''}}" data-i="{{index}}" bindtap="togglePoint">
           <text class="pt-box">{{selfChecked[index] ? '✓' : ''}}</text>
           <text class="pt-tx">{{index + 1}}. {{item.point}}（{{item.score}}分）</text>
         </view>
         <view class="pt-sum">已答到 {{selfGot}}/{{selfTotalScore}} 分 · 达到 60% 记为答对</view>
       </view>
       <view wx:if="{{selfPoints.length}}" class="self-btns">
-        <button class="btn mini" style="flex:1" bindtap="selfGradePoints">提交自评</button>
+        <button hover-class="press-hover" class="btn mini" style="flex:1" bindtap="selfGradePoints">提交自评</button>
       </view>
       <block wx:else>
         <view class="hint" style="text-align:center;margin:8rpx 0 18rpx">AI 阅卷暂不可用，请对照上方参考答案，自评本题是否答对</view>
         <view class="self-btns">
-          <button class="btn ghost mini" data-v="0" bindtap="selfGrade">✗ 未答对</button>
-          <button class="btn mini" data-v="1" bindtap="selfGrade">✓ 答对了</button>
+          <button hover-class="press-hover" class="btn ghost mini" data-v="0" bindtap="selfGrade">✗ 未答对</button>
+          <button hover-class="press-hover" class="btn mini" data-v="1" bindtap="selfGrade">✓ 答对了</button>
         </view>
       </block>
     </view>

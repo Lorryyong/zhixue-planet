@@ -11,14 +11,14 @@
     <view class="id-box">
       <view class="id-label">你的 openid（复制发给管理员加入白名单）</view>
       <view class="id-value">{{openid || '未获取到'}}</view>
-      <button class="btn ghost mini" style="margin-top:14rpx" bindtap="copyOpenid">📋 复制 openid</button>
+      <button hover-class="press-hover" class="btn ghost mini" style="margin-top:14rpx" bindtap="copyOpenid">📋 复制 openid</button>
     </view>
   </view>
 
   <block wx:else>
     <view class="bar">
       <text class="cnt">待处理 {{list.length}} 条</text>
-      <button class="btn ghost mini" bindtap="loadList">🔄 刷新</button>
+      <button hover-class="press-hover" class="btn ghost mini" bindtap="loadList">🔄 刷新</button>
     </view>
 
     <view wx:if="{{!list.length}}" class="card">
@@ -40,9 +40,9 @@
       <view class="q-by">反馈人：{{item.studentId}}</view>
 
       <view class="acts">
-        <button class="btn mini" data-id="{{item.id}}" bindtap="openFix">✎ 修改</button>
-        <button class="btn ghost mini" data-id="{{item.id}}" bindtap="onIgnore">忽略</button>
-        <button class="btn ghost mini danger" data-id="{{item.id}}" bindtap="onDelete">删除题目</button>
+        <button hover-class="press-hover" class="btn mini" data-id="{{item.id}}" bindtap="openFix">✎ 修改</button>
+        <button hover-class="press-hover" class="btn ghost mini" data-id="{{item.id}}" bindtap="onIgnore">忽略</button>
+        <button hover-class="press-hover" class="btn ghost mini danger" data-id="{{item.id}}" bindtap="onDelete">删除题目</button>
       </view>
     </view>
   </block>

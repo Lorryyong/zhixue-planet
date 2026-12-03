@@ -22,10 +22,10 @@
     <view class="hint-left">忘记打卡？选择一天补签，完成该日打卡题目后自动消耗 1 张补签卡、延续连续天数。未完成前不扣卡。</view>
     <view wx:if="{{activeDate}}" class="active-bar">
       <view class="active-txt">⏳ {{activeDate}} 补签进行中 · 请完成该日打卡题目</view>
-      <view class="active-btn" bindtap="goMakeupQuiz" data-date="{{activeDate}}">去答题</view>
+      <view class="active-btn pressable" bindtap="goMakeupQuiz" data-date="{{activeDate}}">去答题</view>
     </view>
     <view class="day-row">
-      <view wx:for="{{recentDays}}" wx:key="date" class="day {{item.on ? 'on' : ''}} {{item.madeup ? 'madeup' : ''}} {{item.active ? 'active' : ''}}" data-date="{{item.date}}" bindtap="onMakeup">
+      <view wx:for="{{recentDays}}" wx:key="date" class="day pressable-sm {{item.on ? 'on' : ''}} {{item.madeup ? 'madeup' : ''}} {{item.active ? 'active' : ''}}" data-date="{{item.date}}" bindtap="onMakeup">
         <view class="day-label">{{item.label}}</view>
         <view class="day-num">{{item.dayNum}}</view>
         <view class="day-mark">{{item.on ? '✓' : (item.active ? '⏳' : (item.madeup ? '补' : '+'))}}</view>

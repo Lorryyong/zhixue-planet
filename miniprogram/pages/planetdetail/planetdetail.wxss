@@ -12,7 +12,7 @@ page { background: #060a1c; }
 .sig-mark { position: absolute; top: 44rpx; right: 110rpx; font-size: 76rpx; z-index: 2; }
 .hero-name { font-size: 44rpx; font-weight: 800; margin-top: 30rpx; }
 .hero-sub { font-size: 25rpx; color: #9fb4ff; margin-top: 8rpx; }
-.hero-state { margin-top: 16rpx; font-size: 23rpx; color: #0b1030; background: #ffd76a; padding: 6rpx 20rpx; border-radius: 16rpx; font-weight: 700; }
+.hero-state { margin-top: 16rpx; font-size: 23rpx; color: #1E293B; background: #F59E0B; padding: 6rpx 20rpx; border-radius: 16rpx; font-weight: 700; }
 .scene { width: 702rpx; margin: 6rpx 24rpx 0; border-radius: 22rpx; display: block; }
 .card { margin: 24rpx 24rpx 0; background: rgba(125, 160, 255, .07); border: 1rpx solid rgba(140, 170, 255, .22); border-radius: 22rpx; padding: 26rpx; }
 .sec-title { font-size: 30rpx; font-weight: 800; margin-bottom: 14rpx; }
@@ -21,10 +21,25 @@ page { background: #060a1c; }
 .f-v { flex: 1; font-size: 26rpx; color: #e8efff; }
 .detail { font-size: 27rpx; line-height: 1.75; color: #dbe6ff; margin-top: 20rpx; }
 .desc { font-size: 25rpx; line-height: 1.7; color: #9fb4ff; margin-top: 14rpx; }
-.need { font-size: 24rpx; color: #7dd3fc; margin-top: 18rpx; }
+.need { font-size: 24rpx; color: #FBBF24; margin-top: 18rpx; }
 .sign-desc { font-size: 26rpx; line-height: 1.7; color: #c9d6ff; }
 .sign-row { display: flex; align-items: center; justify-content: space-between; margin-top: 20rpx; }
-.sign-bal { font-size: 25rpx; color: #ffd76a; }
-.sign-btn { background: linear-gradient(90deg, #2f6bff, #7a4dff); color: #fff; font-size: 26rpx; font-weight: 700; padding: 14rpx 30rpx; border-radius: 999rpx; }
+.sign-bal { font-size: 25rpx; color: #FBBF24; }
+.sign-btn { background: linear-gradient(90deg, #F59E0B, #FBBF24); color: #1E293B; font-size: 26rpx; font-weight: 700; padding: 14rpx 30rpx; border-radius: 999rpx; }
 .sign-btn.owned { background: rgba(255, 255, 255, .12); color: #8fa2d8; }
 .sign-btn.locked { background: rgba(255, 255, 255, .10); color: #8fa2d8; }
+
+/* P2-3 升级庆祝浮层（与探索页同口径参数） */
+.celeb-mask{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(10,13,32,.72);z-index:200;display:flex;align-items:center;justify-content:center;padding:48rpx;animation:celebMaskIn 240ms ease-out both}
+@keyframes celebMaskIn{from{opacity:0}to{opacity:1}}
+.celeb-card{background:linear-gradient(160deg,#141b3d,#1E293B);border:2rpx solid rgba(245,158,11,.55);border-radius:32rpx;padding:56rpx 44rpx 44rpx;text-align:center;width:100%;animation:celebIn 450ms cubic-bezier(0.34,1.56,0.64,1) both}
+@keyframes celebIn{0%{opacity:0;transform:scale(.82) translateY(30rpx)}100%{opacity:1;transform:scale(1) translateY(0)}}
+.celeb-stars{display:flex;justify-content:center;gap:18rpx;margin-bottom:20rpx}
+.celeb-stars .cs{color:#FBBF24;font-size:52rpx;line-height:1;animation:celebStar 600ms cubic-bezier(0.34,1.56,0.64,1) both}
+.celeb-stars .c2{animation-delay:90ms;font-size:64rpx;color:#F59E0B}
+.celeb-stars .c3{animation-delay:180ms}
+@keyframes celebStar{0%{opacity:0;transform:scale(.3)}55%{opacity:1;transform:scale(1.4)}100%{opacity:1;transform:scale(1)}}
+.celeb-t{font-size:44rpx;font-weight:800;color:#FEF3C7;letter-spacing:2rpx}
+.celeb-lv{font-size:34rpx;font-weight:700;color:#FBBF24;margin-top:12rpx}
+.celeb-s{font-size:25rpx;color:#C7CEDE;margin-top:14rpx;line-height:1.6}
+.celeb-btn{margin:36rpx auto 0;width:280rpx;background:#F59E0B;color:#1E293B;font-weight:800;font-size:28rpx;border-radius:999rpx;padding:18rpx 0}

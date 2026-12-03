@@ -8,8 +8,8 @@
   padding-bottom: env(safe-area-inset-bottom);
   box-sizing: content-box;
   background: #ffffff;
-  border-top: 1rpx solid #ececf4;
-  box-shadow: 0 -6rpx 24rpx rgba(40,45,90,.05);
+  border-top: 1rpx solid #E9E2D4;
+  box-shadow: 0 -6rpx 24rpx rgba(30,41,59,.05);
 }
 
 /* 深色皮肤 */
@@ -19,25 +19,56 @@
   box-shadow: 0 -6rpx 24rpx rgba(0,0,0,.6);
 }
 
-/* 选中实色滑块：占一个 tab 宽，按 selected 平移；底块在图标文字下层 */
-.tab-slider-wrap {
+/* 普通 tab 选中态（轻量表达，与「拍题」实心大圆钮明确区分）：
+   换色图标（浅色墨蓝字形 / 深色星金字形）+ 加粗深色文字 + 文字下方一条短金线。
+   整列高度 = 图标区 48 + 文字上距 4 + 文字 24 + 金线占位上距 5 + 占位 6 = 87rpx < 栏高 100rpx，
+   任何元素都不侵入文字区，不遮字。
+   P0-4：金线改一条真滑动的线——.dot 只留透明占位保列高恒定，
+   .gold-line 绝对定位在占位带内横滑（见下）。 */
+.dot {
+  width: 28rpx;
+  height: 6rpx;
+  border-radius: 3rpx;
+  margin-top: 5rpx;
+  background: transparent;
+}
+
+/* 真滑动金线：容器宽 = 一项宽（20%），内含 28rpx 居中金条；
+   translateX(序号 × 100%) 在五项间滑动，280ms 标准曲线。
+   bottom = 安全区 + 7rpx：列内容 87rpx 在 100rpx 栏内居中，上留白约 6.5rpx，
+   占位带底边距内容区底约 6.5rpx，金线高 6rpx 落在同一带内、不压字。 */
+.gold-line {
   position: absolute;
-  left: 0; top: 0; bottom: 0;
+  left: 0;
+  bottom: calc(env(safe-area-inset-bottom) + 7rpx);
   width: 20%;
+  height: 6rpx;
   z-index: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  transition: transform .28s cubic-bezier(.4, 0, .2, 1);
+  transition: transform 280ms cubic-bezier(0.65, 0, 0.35, 1);
 }
-.tab-slider {
-  width: 92rpx;
-  height: 66rpx;
-  border-radius: 22rpx;
-  background: #e9edff;
+.gold-line-bar {
+  width: 28rpx;
+  height: 6rpx;
+  border-radius: 3rpx;
+  margin: 0 auto;
+  background: #F59E0B;
 }
-.theme-dark .tab-slider { background: #3b321c; }
+.theme-dark .gold-line-bar { background: #F7D98F; }
+
+/* P0-4 选中图标弹跳：切到该项时 scale 1→1.15→1，300ms 弹簧（class 随 selected 变化重挂触发） */
+.ico.bounce { animation: tabPop 300ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes tabPop { 0% { transform: scale(1); } 40% { transform: scale(1.15); } 100% { transform: scale(1); } }
+
+/* P0-1 按压：普通项图标按下轻压（回弹走 .ico 的 transition）；拍题大圆钮只做按压、不跟弹 */
+.ico { transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.tab-item:active .ico { transform: scale(0.9); transition: transform 120ms ease-out; }
+.big-circle { transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.tab-item.big:active .big-circle { transform: scale(0.94); transition: transform 120ms ease-out; }
+
+/* P2-4 减少动态（组件样式隔离，app.wxss 的 .reduce-motion 管不到这里，本地同口径收尾） */
+.tabbar.reduce-motion .gold-line { transition: none; }
+.tabbar.reduce-motion .ico.bounce { animation: none; }
+.tabbar.reduce-motion .ico, .tabbar.reduce-motion .big-circle { transition: none; }
 
 .tab-item {
   flex: 1;
@@ -69,8 +100,33 @@
   margin-top: 4rpx;
   font-size: 20rpx;
   line-height: 1.2;
-  color: #98a0b8;
+  color: #A89E88;
 }
-.tab-item.on .txt { color: #6C5CE7; font-weight: 700; }
+.tab-item.on .txt { color: #1E293B; font-weight: 700; }
 .theme-dark .txt { color: #9c8a58; }
 .theme-dark .tab-item.on .txt { color: #F7D98F; }
+
+/* 「拍题」凸起大图标：墨蓝圆底 + 亮金相机，向上探出导航栏，明显大于其他 tab */
+.big-circle {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: #1E293B;
+  border: 5rpx solid #ffffff;
+  box-shadow: 0 10rpx 24rpx rgba(30,41,59,.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: -34rpx;
+  flex-shrink: 0;
+}
+.big-ico { width: 56rpx; height: 56rpx; }
+.tab-item.big.on .big-circle { box-shadow: 0 10rpx 24rpx rgba(30,41,59,.32), 0 0 0 5rpx #F59E0B; }
+.big-txt { margin-top: 6rpx; }
+/* 深色：星金圆底 + 墨蓝相机 */
+.theme-dark .big-circle {
+  background: #F7D98F;
+  border-color: #101010;
+  box-shadow: 0 10rpx 24rpx rgba(0,0,0,.55);
+}
+.theme-dark .tab-item.big.on .big-circle { box-shadow: 0 10rpx 24rpx rgba(0,0,0,.55), 0 0 0 5rpx rgba(247,217,143,.5); }

@@ -7,7 +7,7 @@
   <view wx:if="{{!qs.length}}" class="card empty">
     <view class="ic">📭</view>
     <view class="hint">暂无待校对题目，去「试卷中心」上传一份试卷吧</view>
-    <button class="btn ghost" style="margin-top:24rpx" bindtap="goPapers">去上传</button>
+    <button hover-class="press-hover" class="btn ghost" style="margin-top:24rpx" bindtap="goPapers">去上传</button>
   </view>
 
   <block wx:for="{{qs}}" wx:key="id">
@@ -36,17 +36,17 @@
       </view>
       <view class="confirm">
         <!-- 确认按钮只在题目第一次录入（待确认）时保留；已入库题目不再显示确认状态按钮 -->
-        <button wx:if="{{!item.confirmed}}" class="yes" bindtap="confirmQ" data-id="{{item.id}}">✓ 确认正确</button>
-        <button wx:if="{{item.canEdit}}" class="no" bindtap="editTip" data-id="{{item.id}}">✎ 修改</button>
-        <button wx:if="{{item.canDelete}}" class="del" bindtap="deleteQ" data-id="{{item.id}}">🗑 删除</button>
+        <button hover-class="press-hover" wx:if="{{!item.confirmed}}" class="yes" bindtap="confirmQ" data-id="{{item.id}}">✓ 确认正确</button>
+        <button hover-class="press-hover" wx:if="{{item.canEdit}}" class="no" bindtap="editTip" data-id="{{item.id}}">✎ 修改</button>
+        <button hover-class="press-hover" wx:if="{{item.canDelete}}" class="del" bindtap="deleteQ" data-id="{{item.id}}">🗑 删除</button>
       </view>
     </view>
   </block>
 
-  <button wx:if="{{qs.length && !lockedSystem}}" class="btn" style="margin-top:12rpx" disabled="{{submitting}}" bindtap="confirmAll">{{submitting ? '正在入库…' : (reEdit ? '保存修改并返回' : '确认全部并入库')}}</button>
+  <button hover-class="press-hover" wx:if="{{qs.length && !lockedSystem}}" class="btn" style="margin-top:12rpx" disabled="{{submitting}}" bindtap="confirmAll">{{submitting ? '正在入库…' : (reEdit ? '保存修改并返回' : '确认全部并入库')}}</button>
   <view wx:if="{{lockedSystem}}" class="lock-note">系统试卷仅供查看，修改请到管理端「试卷管理」</view>
 
-  <view wx:if="{{groupDel}}" class="group-del" bindtap="onDeleteGroup">删除整组试卷</view>
+  <view wx:if="{{groupDel}}" class="group-del pressable" bindtap="onDeleteGroup">删除整组试卷</view>
 
   <!-- 入库等候动画：全屏遮罩拦截点击，防重复提交 -->
   <view wx:if="{{submitting}}" class="submit-mask" catchtap="noop">

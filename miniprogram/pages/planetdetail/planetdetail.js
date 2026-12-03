@@ -7,6 +7,7 @@ const cloud = require('../../utils/cloud.js')
 const auth = require('../../utils/auth.js')
 const fd = require('../../utils/farmData.js')
 const sl = require('../../utils/spaceLevels.js')
+const motion = require('../../utils/motion.js')
 
 Page({
   data: {
@@ -16,7 +17,8 @@ Page({
     sign: null,           // 专属装扮（含 owned / locked / btn）
     energy: 0,
     sceneOk: true,
-    buying: false
+    buying: false,
+    celeb: null // P2-3 升级庆祝浮层（与探索页共用基线，谁先打开谁消费）
   },
 
   onLoad(options) {
@@ -40,6 +42,19 @@ Page({
     const state = L.level < cur ? '已解锁' : (L.level === cur ? '当前坐标' : '未解锁')
     const need = L.level > cur ? ('累计星能量达到 ' + L.min + ' 解锁 · 你还差 ' + Math.max(0, L.min - total)) : ('解锁门槛：累计星能量 ' + L.min)
     this.setData({ state, need, energy: Number(g.energy || 0) })
+    // P2-3：升级庆祝（口径与探索页一致：云端快照等级 + 基线 diff；本页无 themeClass，
+    // 减少动态直接用 motion.reduced() 把关——开启时只消费基线、不播浮层）
+    if (motion.checkLevelUp(cur) && !motion.reduced()) {
+      const NL = sl.LEVELS[cur - 1]
+      this.setData({ celeb: { level: cur, name: NL ? NL.name : '' } })
+      if (this._celebTimer) clearTimeout(this._celebTimer)
+      this._celebTimer = setTimeout(() => this.setData({ celeb: null }), 3200)
+    }
+  },
+
+  closeCeleb() {
+    if (this._celebTimer) clearTimeout(this._celebTimer)
+    this.setData({ celeb: null })
   },
 
   loadSign() {

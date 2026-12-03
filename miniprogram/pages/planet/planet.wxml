@@ -6,7 +6,7 @@
     <view class="scene-decors">
       <text class="sd" wx:for="{{sceneDecors}}" wx:key="id">{{item.emoji}}</text>
     </view>
-    <view class="bal-pill" catchtap="goPoints">⚡ {{energy}}</view>
+    <view class="bal-pill pressable-sm" catchtap="goPoints">⚡ {{energy}}</view>
     <view class="scene-cap2" wx:if="{{lv}}">
       <view class="sc-name">Lv.{{lv.level}} {{lv.name}}</view>
       <view class="sc-sub">{{lv.title}} · {{lv.region}}<text wx:if="{{baseStage}}"> · {{baseStage.name}}</text></view>
@@ -32,7 +32,7 @@
   </view>
 
   <!-- 宇宙探索地图：节点横幅入口 -->
-  <view class="card map-card" bindtap="goAtlas">
+  <view class="card map-card pressable-sm" bindtap="goAtlas">
     <view class="map-nodes">
       <image wx:for="{{mapNodes}}" wx:key="level" class="mn-img {{item.unlocked ? '' : 'locked'}}" src="{{item.node}}" mode="aspectFill"></image>
     </view>
@@ -43,7 +43,7 @@
     <text class="map-arr">›</text>
   </view>
 
-  <view class="hist-link" bindtap="toggleHistory">
+  <view class="hist-link pressable-sm" bindtap="toggleHistory">
     <text>📜 成长记录</text>
     <text class="hl-arr">{{showHistory ? '收起' : '展开'}} ›</text>
   </view>
@@ -61,8 +61,8 @@
   <view class="card">
     <view class="sec-title">🛒 星际商城 <text class="sec-tip">余额 ⚡{{energy}}</text></view>
     <view class="tabs">
-      <view class="tab {{shopTab === 'supply' ? 'on' : ''}}" data-tab="supply" bindtap="onShopTab">能量补给</view>
-      <view class="tab {{shopTab === 'decor' ? 'on' : ''}}" data-tab="decor" bindtap="onShopTab">星球装扮</view>
+      <view class="tab pressable-sm {{shopTab === 'supply' ? 'on' : ''}}" data-tab="supply" bindtap="onShopTab">能量补给</view>
+      <view class="tab pressable-sm {{shopTab === 'decor' ? 'on' : ''}}" data-tab="decor" bindtap="onShopTab">星球装扮</view>
     </view>
     <view wx:if="{{shopTab === 'supply'}}" class="shop-hint">补给用于提升基地成长，成长满格后基地升级。</view>
     <view class="item" wx:for="{{shopItems}}" wx:key="id">
@@ -73,9 +73,20 @@
         <text class="it-desc">{{item.desc}}<text wx:if="{{item.planetName}}"> · {{item.planetName}} 专属</text></text>
         <text wx:if="{{item.growth}}" class="it-growth">基地成长 +{{item.growth}}</text>
       </view>
-      <view class="it-btn {{item.owned ? 'owned' : ''}} {{item.locked ? 'locked' : ''}}" data-id="{{item.id}}" data-owned="{{item.owned ? 1 : 0}}" bindtap="onBuy">{{item.btn}}</view>
+      <view class="it-btn pressable {{item.owned ? 'owned' : ''}} {{item.locked ? 'locked' : ''}}" data-id="{{item.id}}" data-owned="{{item.owned ? 1 : 0}}" bindtap="onBuy">{{item.btn}}</view>
     </view>
   </view>
 
   <view class="foot">探索宇宙，始于知识</view>
+
+  <!-- P2-3 升级庆祝：云端快照等级提升后首次进探索页时播放（星爆+光环+新坐标名），点任意处关闭 -->
+  <view wx:if="{{celeb}}" class="celeb-mask" bindtap="closeCeleb">
+    <view class="celeb-card">
+      <view class="celeb-stars"><text class="cs c1">✦</text><text class="cs c2">✦</text><text class="cs c3">✦</text></view>
+      <view class="celeb-t">升级啦！</view>
+      <view class="celeb-lv">Lv.{{celeb.level}} {{celeb.name}}</view>
+      <view class="celeb-s">新坐标已解锁，去星球档案看看它的故事</view>
+      <view class="celeb-btn">太棒了</view>
+    </view>
+  </view>
 </view>

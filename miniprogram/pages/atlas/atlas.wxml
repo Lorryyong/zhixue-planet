@@ -19,12 +19,12 @@
     </view>
   </view>
   <view class="zoomtools">
-    <view class="zbtn" bindtap="onZoomIn">＋</view>
-    <view class="zbtn" bindtap="onZoomOut">－</view>
-    <view class="zbtn wide" bindtap="onZoomReset">重置</view>
+    <view class="zbtn pressable" bindtap="onZoomIn">＋</view>
+    <view class="zbtn pressable" bindtap="onZoomOut">－</view>
+    <view class="zbtn wide pressable" bindtap="onZoomReset">重置</view>
   </view>
   <view class="hint">单指拖动 · 双指缩放 · 点击星球查看介绍（你现在：Lv.{{curLevel}}，累计星能量 {{totalEarned}}）</view>
-  <view class="card" wx:if="{{sel}}" bindtap="goDetail">
+  <view class="card pressable-sm" wx:if="{{sel}}" bindtap="goDetail">
     <view class="c-head">
       <image class="c-thumb" src="{{sel.node}}" mode="aspectFill"></image>
       <text class="c-lv">Lv.{{sel.level}} {{sel.name}}</text>

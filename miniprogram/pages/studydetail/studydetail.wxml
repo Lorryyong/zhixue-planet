@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <view class="hd">
     <view class="hd-t">{{label}}</view>
     <view class="hd-s">{{range}}</view>
@@ -6,11 +6,11 @@
 
   <!-- 日记录日期切换：前后有记录日（云端导航）+ 任意日期选择 -->
   <view wx:if="{{isDay}}" class="day-nav">
-    <view class="dn-btn {{dayNav.prev ? '' : 'dis'}}" data-dir="prev" bindtap="onDayNav">‹ 前一天</view>
+    <view class="dn-btn pressable-sm {{dayNav.prev ? '' : 'dis'}}" data-dir="prev" bindtap="onDayNav">‹ 前一天</view>
     <picker mode="date" value="{{dayKey}}" bindchange="onPickDate">
-      <view class="dn-pick">📅 选择日期</view>
+      <view class="dn-pick pressable-sm">📅 选择日期</view>
     </picker>
-    <view class="dn-btn {{dayNav.next ? '' : 'dis'}}" data-dir="next" bindtap="onDayNav">后一天 ›</view>
+    <view class="dn-btn pressable-sm {{dayNav.next ? '' : 'dis'}}" data-dir="next" bindtap="onDayNav">后一天 ›</view>
   </view>
 
   <view wx:if="{{loading}}" class="card empty">加载中…</view>
@@ -19,8 +19,8 @@
   <block wx:else>
     <!-- 学科筛选（四种记录一致，含「全部」；日记录另从打卡跳转时定位到具体学科） -->
     <scroll-view class="chips" scroll-x="true">
-      <view class="chip {{subject === '全部' ? 'on' : ''}}" data-subj="全部" bindtap="onSubject">全部</view>
-      <view wx:for="{{subjects}}" wx:key="subject" class="chip {{subject === item.subject ? 'on' : ''}}" data-subj="{{item.subject}}" bindtap="onSubject">{{item.subject}}</view>
+      <view class="chip pressable-sm {{subject === '全部' ? 'on' : ''}}" data-subj="全部" bindtap="onSubject">全部</view>
+      <view wx:for="{{subjects}}" wx:key="subject" class="chip pressable-sm {{subject === item.subject ? 'on' : ''}}" data-subj="{{item.subject}}" bindtap="onSubject">{{item.subject}}</view>
     </scroll-view>
 
     <!-- 总览 -->

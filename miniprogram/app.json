@@ -2,6 +2,7 @@
   "pages": [
     "pages/index/index",
     "pages/papers/papers",
+    "pages/pait/pait",
     "pages/check/check",
     "pages/quiz/quiz",
     "pages/review/review",
@@ -24,7 +25,7 @@
     "pages/crop/crop"
   ],
   "window": {
-    "navigationBarBackgroundColor": "#6C5CE7",
+    "navigationBarBackgroundColor": "#1E293B",
     "navigationBarTextStyle": "white",
     "navigationBarTitleText": "拾星手账",
     "backgroundColor": "#f5f6fb",
@@ -33,21 +34,15 @@
   "tabBar": {
     "custom": true,
     "color": "#98a0b8",
-    "selectedColor": "#6C5CE7",
+    "selectedColor": "#1E293B",
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/index/index",
-        "text": "首页",
+        "text": "摘星",
         "iconPath": "images/tab/home.png",
         "selectedIconPath": "images/tab/home-on.png"
-      },
-      {
-        "pagePath": "pages/papers/papers",
-        "text": "试卷",
-        "iconPath": "images/tab/papers.png",
-        "selectedIconPath": "images/tab/papers-on.png"
       },
       {
         "pagePath": "pages/wrong/wrong",
@@ -56,10 +51,16 @@
         "selectedIconPath": "images/tab/wrong-on.png"
       },
       {
-        "pagePath": "pages/planet/planet",
-        "text": "探索",
-        "iconPath": "images/tab/explore.png",
-        "selectedIconPath": "images/tab/explore-on.png"
+        "pagePath": "pages/pait/pait",
+        "text": "拍题",
+        "iconPath": "images/tab/camera.png",
+        "selectedIconPath": "images/tab/camera-on.png"
+      },
+      {
+        "pagePath": "pages/papers/papers",
+        "text": "试卷",
+        "iconPath": "images/tab/papers.png",
+        "selectedIconPath": "images/tab/papers-on.png"
       },
       {
         "pagePath": "pages/me/me",

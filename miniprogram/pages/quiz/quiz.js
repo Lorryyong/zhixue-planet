@@ -6,11 +6,14 @@ const qt = require('../../utils/questionTypes.js')
 const track = require('../../utils/track.js')
 const poster = require('../../utils/poster.js')
 const badges = require('../../utils/badges.js')
+const motion = require('../../utils/motion.js')
 
 Page({
   data: {
     themeClass: theme.rootClass(),
-    loading: true, combo: 0, shownEnergy: 0, cloudMode: false, makeupDate: '',
+    loading: true, combo: 0, shownEnergy: 0, cloudMode: false, makeupDate: '', selfClosing: false,
+    // 微动画状态：qAnimCls 切题过渡类、floatEnergy 能量飘字（只显云端 granted）、comboPop 连对弹跳、burst 攻克星爆（P2-1）
+    qAnimCls: '', floatEnergy: 0, comboPop: false, burst: false,
     // P0-1 错因四分类（答错后点选，帮系统对症排复习）
     errType: '',
     // 【P4】AI 错因建议：主观题 AI 判分答错时预选并标注「AI 猜测」，确认前不落库
@@ -103,18 +106,20 @@ Page({
       const stdIdx = m.answerKind === 'index' ? Number(q.answer) : -1
       opts = (q.options || []).map((o, j) => {
         let cls = 'opt'
+        // P1-1 选项反馈动画：答对→正确项字母圆轻弹（pop）；答错→所选错项克制抖动（shake）。
+        // 类名由结果确定性计算：云端对账 refresh 时类名字符串不变，动画不会重播。
+        let anim = ''
         if (res) {
           const selVal = res.sel
           const selArr = Array.isArray(selVal) ? selVal : [selVal]
-          if (m.answerKind === 'indexArray') {
-            if (answerArr.indexOf(j) >= 0) cls += ' right'
-            else if (selArr.indexOf(j) >= 0) cls += ' wrong'
-          } else {
-            if (j === stdIdx) cls += ' right'
-            else if (j === res.sel) cls += ' wrong'
-          }
+          const isRight = m.answerKind === 'indexArray' ? answerArr.indexOf(j) >= 0 : j === stdIdx
+          const isSel = selArr.indexOf(j) >= 0
+          if (isRight) cls += ' right'
+          else if (isSel) cls += ' wrong'
+          if (res.correct && isRight) anim = 'pop'
+          else if (!res.correct && isSel && !isRight) anim = 'shake'
         }
-        return { k: String.fromCharCode(65 + j), text: o, cls, idx: j, selected: cls.indexOf('sel') >= 0 }
+        return { k: String.fromCharCode(65 + j), text: o, cls, anim, idx: j, selected: cls.indexOf('sel') >= 0 }
       })
     }
     // 答案回填（判分后展示，非选择型）
@@ -162,7 +167,10 @@ Page({
       pct: Math.round(idx / t.questionIds.length * 100),
       nextLabel: idx + 1 >= t.questionIds.length ? '完成打卡 →' : '下一题 →',
       canSubmit: false, sel: -1, selArr: [], blankInputs: [], textAnswer: '',
-      needSelf: false, feedbackDone: false,
+      // 注意：这里不能再重置 needSelf——自评提交后是先 closeSheet 播关闭动画、再 refresh，
+      // 若 refresh 把 needSelf 直接置 false，弹窗会瞬间消失、关闭动画被打断（P0-3 时序）。
+      feedbackDone: false,
+      qAnimCls: '',
       // 反馈用的当前题目快照（提交时带给管理员，便于查看与修正）
       currentQId: q.id,
       currentSnapshot: {
@@ -171,6 +179,13 @@ Page({
         year: q.year || 0, original: q.original || '',
         options: q.options || [], answer: q.answer, analysis: q.analysis || '',
         scoring_points: q.scoring_points || [], tags: q.tags || []
+      }
+    }, () => {
+      // P1-2 切题微过渡：仅题号变化时播（同题云端对账 refresh 不重播）；
+      // 选择题横移+淡入 200ms，填空/主观题只淡入（原生输入框在 transform 祖先下有真机风险）
+      if (this._lastQIdx !== idx) {
+        this._lastQIdx = idx
+        this.setData({ qAnimCls: m.control === 'choice' ? 'go-x' : 'go-f' })
       }
     })
   },
@@ -258,7 +273,7 @@ Page({
     if (r && r.needSelfGrade) {
       const pts = r.scoring_points || []
       this.setData({
-        needSelf: true, selfRef: r.reference, selfPoints: pts, selfQid: qid, selfAnswer: answer,
+        needSelf: true, selfClosing: false, selfRef: r.reference, selfPoints: pts, selfQid: qid, selfAnswer: answer,
         selfChecked: pts.map(() => false), selfGot: 0, selfTotalScore: pts.reduce((a, x) => a + (Number(x && x.score) || 0), 0)
       })
       return
@@ -266,6 +281,8 @@ Page({
     this.refresh()
     this._feedbackFx(!!(r && r.correct))
     wx.showToast({ title: r.correct ? '答对了 +2⚡' : '答错，已加入错题本', icon: 'none' })
+    // 云端直达路径：回执即云端账本，飘字/星爆在此触发（本地降级路径 r 无 granted，不飘）
+    if (this.data.cloudMode && r) this._floatEnergy(r.granted, r.conqueredNow)
     this.showNewBadges(r && r.newBadges)
   },
 
@@ -306,6 +323,8 @@ Page({
       } else if (stillHere) {
         this.refresh() // 补显云端回填的掌握度增减
       }
+      // 云端落账完成且仍停留在本题：飘字显示云端 granted、攻克则星爆（P1-3 / P2-1）
+      if (stillHere) this._floatEnergy(r.granted, r.conqueredNow)
     }
     if (uiAlive) this.showNewBadges(r && r.newBadges)
     return r
@@ -316,6 +335,29 @@ Page({
     try { wx.vibrateShort({ type: correct ? 'light' : 'heavy' }) } catch (e) {}
     this._combo = correct ? (this._combo || 0) + 1 : 0
     this.setData({ combo: this._combo })
+    // P1-3：连对徽标出现/增长时轻弹一次（300ms 弹簧）
+    if (correct && this._combo >= 2) {
+      this.setData({ comboPop: true })
+      if (this._comboTimer) clearTimeout(this._comboTimer)
+      this._comboTimer = setTimeout(() => this.setData({ comboPop: false }), 320)
+    }
+  },
+
+  // P1-3 能量飘字 + P2-1 攻克星爆：只认云端 submitAnswer 回执的 granted / conqueredNow，
+  // 先行本地判分阶段绝不调用（硬边界：能量数字只来自云端）。飘字 900ms 上浮淡出后自动清零。
+  _floatEnergy(granted, conqueredNow) {
+    const g = Number(granted) || 0
+    if (g > 0) {
+      if (this._floatTimer) clearTimeout(this._floatTimer)
+      this.setData({ floatEnergy: 0 })
+      setTimeout(() => this.setData({ floatEnergy: g }), 30)
+      this._floatTimer = setTimeout(() => this.setData({ floatEnergy: 0 }), 1000)
+    }
+    if (conqueredNow) {
+      if (this._burstTimer) clearTimeout(this._burstTimer)
+      this.setData({ burst: true })
+      this._burstTimer = setTimeout(() => this.setData({ burst: false }), 700)
+    }
   },
 
   // 打卡分享卡：今日成绩海报
@@ -338,17 +380,9 @@ Page({
     })
   },
 
-  // 完成页能量数字滚动
+  // 完成页能量数字滚动（P1-3：实现抽到 utils/motion 共用函数，quiz/review 同口径）
   _animateEnergy(target) {
-    const end = Number(target) || 0
-    if (end <= 0) { this.setData({ shownEnergy: end }); return }
-    let cur = 0
-    const step = Math.max(1, Math.round(end / 18))
-    const timer = setInterval(() => {
-      cur += step
-      if (cur >= end) { cur = end; clearInterval(timer) }
-      this.setData({ shownEnergy: cur })
-    }, 40)
+    motion.animateNumber(this, 'shownEnergy', target)
   },
 
   // P0-1：答错后点选错因（可选，不选保留系统推断）；云端落库，本地模式写本地错题本
@@ -407,11 +441,12 @@ Page({
       wx.showToast({ title: '提交失败，请重试', icon: 'none' })
       return
     }
-    this.setData({ needSelf: false })
+    motion.closeSheet(this, 'needSelf', 'selfClosing')
     this.refresh()
     const correct = ratio >= 0.6
     this._feedbackFx(correct)
     wx.showToast({ title: correct ? '已记录：自评达标 +2⚡' : '已记录：自评未达标', icon: 'none' })
+    this._floatEnergy(r && r.granted, r && r.conqueredNow)
     this.showNewBadges(r && r.newBadges)
   },
 
@@ -425,10 +460,11 @@ Page({
       wx.showToast({ title: '提交失败，请重试', icon: 'none' })
       return
     }
-    this.setData({ needSelf: false })
+    motion.closeSheet(this, 'needSelf', 'selfClosing')
     this.refresh()
     this._feedbackFx(correct)
     wx.showToast({ title: correct ? '已记录：自评答对 +2⚡' : '已记录：自评答错', icon: 'none' })
+    this._floatEnergy(r && r.granted, r && r.conqueredNow)
     this.showNewBadges(r && r.newBadges)
   },
 

@@ -114,7 +114,7 @@ Page({
     const id = e.currentTarget.dataset.id
     wx.showModal({
       title: '删除题目', content: '将从题库中删除该题（含所有用户副本）及关联错题记录，且不可恢复。确定删除吗？',
-      confirmText: '删除', confirmColor: '#ff5c6c',
+      confirmText: '删除', confirmColor: '#EA580C',
       success: (res) => {
         if (!res.confirm) return
         wx.showLoading({ title: '删除中…' })

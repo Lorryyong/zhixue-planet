@@ -888,10 +888,13 @@ async function listSources(filters, doInit) {
   return r
 }
 
-// 勾选启用/停用某个「来源 + 学科」下的全部题目
-async function setSourceEnabled(subject, original, enabled, scope) {
+// 批量勾选启用/停用多套试卷（2026-12-03 提速）：items=[{scope, subject, original}...]，
+// 一次云调用在服务端完成全部更新（单套开关也走这里，items 长度 1）。
+// 返回云端结果 { ok, updated, failed:[{subject, original, scope, message}] }，
+// failed 为空 = 全部成功；部分失败时 failed 逐套带原因，供调用方按身份回滚。
+async function setSourcesEnabled(items, enabled) {
   await auth.ensureStudentId()
-  const r = await cloud.call('recognize', { action: 'setSourceEnabled', subject, original, enabled, scope })
+  const r = await cloud.call('recognize', { action: 'setSourcesEnabled', items, enabled })
   if (!r || r.code !== 0) throw new Error((r && r.message) || '设置启用状态失败')
   return r
 }
@@ -998,7 +1001,7 @@ async function handleFeedback(id, handleAction, patch, note) {
 module.exports = {
   STUDENT_ID, getStudentId,
   composeTask, todayBoard, getBoard, submitAnswer, preJudge, applyDeltas, setErrorType, reviewAnswer, reviewSubjects, fetchReviewQueue, reviewQueue, composeSimilar, recognizeSingleWrong, addWrongQuestion, recognize, importExcel, confirmPaper, updateQuestion, loadPaper,
-  listSources, setSourceEnabled, loadSource,
+  listSources, setSourcesEnabled, loadSource,
   deleteQuestion, deleteSource, listAllSources, listGroupQuestions, promoteSourceToSystem,
   submitFeedback, listFeedback, handleFeedback,
   getPreferredSubject, setPreferredSubject,

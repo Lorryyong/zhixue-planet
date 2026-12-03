@@ -6,7 +6,7 @@
 
   <view class="card">
     <view class="avatar-row">
-      <button class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+      <button hover-class="press-hover" class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
         <image wx:if="{{avatarLocal}}" class="avatar-img" src="{{avatarLocal}}" mode="aspectFill"></image>
         <view wx:else class="avatar-ph">＋</view>
         <view class="avatar-edit">✎</view>
@@ -47,9 +47,9 @@
   <view class="card bind-card">
     <view class="bind-hd">
       <view class="bind-t">家长绑定码</view>
-      <view wx:if="{{bindCode}}" class="bind-copy" bindtap="copyBindCode">复制</view>
+      <view wx:if="{{bindCode}}" class="bind-copy pressable-sm" bindtap="copyBindCode">复制</view>
     </view>
-    <view wx:if="{{bindCode}}" class="bind-code" bindtap="copyBindCode">{{bindCode}}</view>
+    <view wx:if="{{bindCode}}" class="bind-code pressable-sm" bindtap="copyBindCode">{{bindCode}}</view>
     <view wx:else class="bind-code dim">加载中…</view>
     <view class="bind-hint">把绑定码告诉家长，家长在「家长绑定与周报订阅」页输入并选择与你的关系即可绑定，查看你的学情周报。</view>
   </view>
@@ -58,6 +58,6 @@
     🔒 你的头像与昵称仅用于本学习小程序的账号展示，不会用于其他用途。未成年人请在监护人指导下设置。
   </view>
 
-  <button class="btn primary save-btn" disabled="{{!canSave || saving}}" bindtap="save">{{saving ? '保存中…' : '保存资料'}}</button>
-  <button wx:if="{{from === 'guide'}}" class="btn ghost skip-btn" bindtap="skip">暂不设置，稍后再说</button>
+  <button hover-class="press-hover" class="btn primary save-btn" disabled="{{!canSave || saving}}" bindtap="save">{{saving ? '保存中…' : '保存资料'}}</button>
+  <button hover-class="press-hover" wx:if="{{from === 'guide'}}" class="btn ghost skip-btn" bindtap="skip">暂不设置，稍后再说</button>
 </view>
