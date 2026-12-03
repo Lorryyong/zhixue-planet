@@ -81,6 +81,10 @@ Page({
       return
     }
     const idx = t.idx || 0
+    // 【v1.9.73 修复】重入已完成的任务（如后台提交漏写标记后再次进入）时兜底补记 ✓，
+    // 保证首页不会因历史遗留漏标记而仍显示「开始打卡」。markTaskDone 只增不删且按任务
+    // 自身日期记账，补签旧任务也不会污染当天标记。
+    if (t.status === 'done') cloudStore.markTaskDone(t)
     // 任务已完成时：若当前题（最后一题）刚提交完、结果还没展示，先展示该题对错与解析，
     // 用户点「完成打卡 →」才进结束页；没有待展示结果时（如下次重新进入）才直接显示结束页。
     // 云端模式下最后一题提交后 taskProgress.finished 会立刻把本地状态置 done，
@@ -496,6 +500,9 @@ Page({
       const t = s.dailyTask
       if (!t) { this._finishing = false; return }
       store.finishTask(s)
+      // 【v1.9.73 修复】无论后台落账成功/失败/命中幂等，用户走到完成页即视为本科目今日已打卡。
+      // 无条件写 zx_done_map 标记，避免首页仍显示「开始打卡」、可重复打卡。
+      cloudStore.markTaskDone(t)
       track.event('task_finish', { count: t.questionIds.length, subject: t.subject || '综合', fromCloud: this.data.cloudMode })
       this.setData({ done: true, last: s.lastQuiz, shownEnergy: 0 })
       this._animateEnergy(s.lastQuiz && s.lastQuiz.energy)

@@ -628,11 +628,19 @@ exports.main = async (event, context) => {
           badges: parseArr(grow.badges), energyLedger: parseArr(grow.energy_ledger)
         }
       } catch (e) { /* 快照失败不影响幂等返回 */ }
+      // 【v1.9.73 修复】幂等命中也要回传任务的真实进度：若该任务此前已答完全部题目并置为
+      // done（用户重试/重复提交最后一题的场景），固定回 finished:false 会让前端漏写
+      // 「已打卡」标记，首页又显示「开始打卡」。这里按任务行缓存的真实 done_count/status
+      // 计算，让前端能正确补记已完成状态。
+      const dupTask = taskRowCache
+      const dupDone = Number((dupTask && dupTask.done_count) || 0)
+      const dupTotal = Number((dupTask && dupTask.total_count) || 0)
+      const dupFinished = !!(dupTask && dupTask.status === 'done') || (dupTotal > 0 && dupDone >= dupTotal)
       return respond(event, {
         code: 0, correct: !!already.is_correct, gradedBy: already.graded_by || 'auto',
         duplicate: true, deltas: [],
         mastery: mDup.data || [], wrongbook: wDup.data || [],
-        taskProgress: { doneCount: 0, totalCount: 0, finished: false }, gamification: gDup,
+        taskProgress: { doneCount: dupDone, totalCount: dupTotal, finished: dupFinished }, gamification: gDup,
         message: '该题本次已作答，未重复计分'
       })
     }

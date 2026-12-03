@@ -88,6 +88,32 @@ function noteCloudTask(task) {
   } catch (e) {}
 }
 
+// 【v1.9.73 修复】完成打卡时无条件把本科目标记为「今日已打卡」。
+// 首页 ✓ 只认 zx_done_map（见 index.js readCloudDoneSubjects），而它原先只在云端
+// submitAnswer 回包 taskProgress.finished=true 时才由 noteCloudTask 写入。最后一题走
+// preJudge 本地先判题 + 后台异步提交，一旦后台提交失败降级本地、或命中云端幂等
+// （already 分支固定回 finished:false），标记就漏写——用户明明答完进了完成页，首页
+// 却仍显示「开始打卡」、可以重复打卡（物理/地理打完仍可打卡的根因）。
+// 这里以「用户走到完成页」为准兜底写标记，不依赖云端 finished；日期一律对齐首页读取的
+// zx_cloud_today，保证 write/read 同一把钥匙。noteCloudTask 只增不删，安全幂等。
+function markTaskDone(task) {
+  if (!task || !task.subject) return
+  try {
+    const date = task.task_date || task.date || ''
+    if (!date) return
+    const prev = wx.getStorageSync('zx_cloud_today') || ''
+    if (date > prev) wx.setStorageSync('zx_cloud_today', date)
+    const today = wx.getStorageSync('zx_cloud_today') || date
+    const map = wx.getStorageSync('zx_done_map') || {}
+    const arr = map[today] || []
+    if (arr.indexOf(task.subject) < 0) {
+      arr.push(task.subject)
+      map[today] = arr
+      wx.setStorageSync('zx_done_map', map)
+    }
+  } catch (e) {}
+}
+
 /* ============ 首页看板缓存（今日各科任务摘要） ============
  * 首页渲染只需要摘要（题数/已答/错题数/状态），不必每次进首页都等全量组卷。
  * 摘要来自 composeTask 的 board 动作（一次只查任务表的小查询），
@@ -1005,7 +1031,7 @@ module.exports = {
   deleteQuestion, deleteSource, listAllSources, listGroupQuestions, promoteSourceToSystem,
   submitFeedback, listFeedback, handleFeedback,
   getPreferredSubject, setPreferredSubject,
-  cacheQuestions, cacheTask, cacheSnapshots,
+  cacheQuestions, cacheTask, cacheSnapshots, markTaskDone,
   // 内部助手（供离线测试断言体积治理与报错映射）
   _test: { prepareImageForAi, friendlyAiError, AI_IMG_B64_BUDGET, AI_IMG_RAW_SKIP }
 }
