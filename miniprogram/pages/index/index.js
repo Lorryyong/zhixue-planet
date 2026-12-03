@@ -780,15 +780,27 @@ Page({
 
   startQuiz() { wx.navigateTo({ url: '/pages/quiz/quiz' }) },
 
-  // 非当前卡上的「开始打卡」：先把选中科目切到这一科，再进答题页（答题页会自检组卷）
-  onCardStart(e) {
+  // 非当前卡上的「开始打卡」：先把选中科目切到这一科，等该科任务组卷就绪后再进答题页。
+  // 【修复】旧实现 _ensureSubject(name) 是异步的却没等，就立即 startQuiz——答题页 ensureTask()
+  // 复用尚未被覆盖的旧 dailyTask（上一科，如地理），出现「点物理卡却答地理题、答完物理仍显示
+  // 未打卡」。改为 await 该科组卷完成后再跳转，确保答题页拿到的是目标科任务。
+  async onCardStart(e) {
     const name = e.currentTarget.dataset.name
-    if (!name || name === this.data.subject) { this.startQuiz(); return }
+    if (!name) { this.startQuiz(); return }
     cloudStore.setPreferredSubject(name)
     const idx = this.data.subjects.findIndex(x => x.name === name)
     this.setData({ subject: name, curIndex: idx >= 0 ? idx : this.data.curIndex })
     this._renderHome()
-    this._ensureSubject(name)
+    // 与目标科不同：确保本地 dailyTask 已切到该科再跳，避免复用上一科任务
+    const s = store.getState()
+    const t = s.dailyTask
+    const taskIsTarget = t && (t.subject || '综合') === name && t.questionIds && t.questionIds.length
+    if (!taskIsTarget && cloud.isCloudReady()) {
+      wx.showLoading({ title: '准备题目…' })
+      try { await cloudStore.composeTask(name) } catch (err) {}
+      wx.hideLoading()
+      this._renderHome()
+    }
     this.startQuiz()
   },
   // 一行入口跳转：数据行 → 我的学情卡；头像 → 我的

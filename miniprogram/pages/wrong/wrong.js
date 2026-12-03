@@ -145,12 +145,10 @@ Page({
     // 状态分段收敛为三态：全部（首项承担）/ 待重刷 / 已攻克
     const statusOptions = [{ key: 'due', label: '待重刷' }, { key: 'conquered', label: '已攻克' }]
 
-    // 当前学科：保持已选（仍在候选内时）；否则默认未攻克错题最多的一科
+    // 当前学科：保持已选（仍在候选内时）；否则默认第一科（按用户学科顺序，稳定不跳）
     let subject = this.data.subject
     if (!subject || subjectOptions.indexOf(subject) < 0) {
-      const activeBySubj = {}
-      allList.forEach(x => { if (!x.conquered) activeBySubj[x.subject] = (activeBySubj[x.subject] || 0) + 1 })
-      subject = Object.keys(activeBySubj).sort((a, b) => activeBySubj[b] - activeBySubj[a])[0] || subjectOptions[0] || ''
+      subject = subjectOptions[0] || ''
     }
 
     // 【统一口径】所有统计从同一 allList 派生
