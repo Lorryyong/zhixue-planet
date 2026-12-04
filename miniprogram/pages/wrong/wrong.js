@@ -55,6 +55,7 @@ Page({
     distAxes: [], distTotal: 0, distMax: 1, distHasRadar: false,
     totalCount: 0, activeCount: 0, conqueredCount: 0,
     distBars: [], distMore: 0, distExpanded: false,
+    distCollapsed: false,  // 错题分布卡是否折叠收起（用 hidden 保留 canvas，重开无需重绘）
     // 【UX 规范·错题列表】卡片原地展开（替代旧详情弹窗）：expandedQid=已展开的题，
     // revealedQid=已点开解析的题（展开后仍先回忆、再看解析，两段式不变）
     expandedQid: '', revealedQid: '', booting: true,
@@ -220,6 +221,10 @@ Page({
 
   toggleDist() {
     this.setData({ distExpanded: !this.data.distExpanded }, () => this._applyDist())
+  },
+  // 错题分布卡：标题栏点击折叠/收起（默认展开）
+  toggleDistCollapse() {
+    this.setData({ distCollapsed: !this.data.distCollapsed })
   },
   // 学科选择：分布与清单共用同一个值，点任意一处两处同步
   onSubjectPick(e) {

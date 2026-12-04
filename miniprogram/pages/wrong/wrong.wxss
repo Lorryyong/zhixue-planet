@@ -9,9 +9,12 @@
 
 /* 分布卡 */
 .dist-card{background:var(--card);border:2rpx solid var(--line);border-radius:24rpx;box-shadow:0 4rpx 16rpx rgba(30,41,59,.04);padding:26rpx 28rpx;margin-bottom:34rpx;display:flex;flex-direction:column;align-items:center}
-.dc-head{align-self:stretch;display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6rpx}
+.dc-head{align-self:stretch;display:flex;align-items:center;justify-content:space-between;margin-bottom:6rpx}
+.dc-head-r{display:flex;align-items:center;gap:10rpx}
 .dc-t{font-size:30rpx;font-weight:800;color:var(--ink)}
 .dc-s{font-size:23rpx;color:var(--muted)}
+.dc-chev{font-size:28rpx;color:var(--muted);line-height:1;transition:transform .22s ease}
+.dc-chev.up{transform:rotate(180deg)}
 .dc-scope{align-self:stretch;font-size:22rpx;color:var(--faint);line-height:1.5;margin:2rpx 0 4rpx}
 .dist-radar{width:300px;height:290px}
 .dist-rows{align-self:stretch;margin-top:10rpx}

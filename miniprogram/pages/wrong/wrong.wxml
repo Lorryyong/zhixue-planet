@@ -12,22 +12,27 @@
 
   <!-- 错题分布：口径明确标注、知识点完整展示、可点击筛选 -->
   <view class="dist-card">
-    <view class="dc-head">
+    <view class="dc-head pressable-sm" bindtap="toggleDistCollapse">
       <text class="dc-t">错题分布</text>
-      <text class="dc-s">当前学科 · 未攻克 {{distTotal}} 道</text>
-    </view>
-    <view class="dc-scope">{{subject}} · 按知识点统计未攻克错题（点知识点可筛选下方清单）</view>
-    <canvas wx:if="{{distHasRadar}}" canvas-id="distRadar" class="dist-radar"></canvas>
-    <view wx:if="{{distTotal}}" class="dist-rows">
-      <view wx:for="{{distBars}}" wx:key="name" class="dist-row pressable-sm {{filterTag===item.name?'dist-row-on':''}}" data-name="{{item.name}}" bindtap="onTagFilter">
-        <text class="dist-name">{{item.name}}</text>
-        <view class="dist-bar"><view class="dist-fill" style="width:{{item.count * 100 / distMax}}%"></view></view>
-        <text class="dist-cnt">{{item.count}} 题</text>
+      <view class="dc-head-r">
+        <text class="dc-s">当前学科 · 未攻克 {{distTotal}} 道</text>
+        <text class="dc-chev {{distCollapsed?'':'up'}}">⌄</text>
       </view>
-      <view wx:if="{{distMore && !distExpanded}}" class="dist-more pressable-sm" bindtap="toggleDist">展开全部 {{distAxes.length}} 个知识点 ›</view>
-      <view wx:if="{{distExpanded && distMore}}" class="dist-more pressable-sm" bindtap="toggleDist">收起 ›</view>
     </view>
-    <view wx:else class="hint">这一科暂无未攻克错题，太棒了</view>
+    <view class="dc-body" hidden="{{distCollapsed}}">
+      <view class="dc-scope">{{subject}} · 按知识点统计未攻克错题（点知识点可筛选下方清单）</view>
+      <canvas wx:if="{{distHasRadar}}" canvas-id="distRadar" class="dist-radar"></canvas>
+      <view wx:if="{{distTotal}}" class="dist-rows">
+        <view wx:for="{{distBars}}" wx:key="name" class="dist-row pressable-sm {{filterTag===item.name?'dist-row-on':''}}" data-name="{{item.name}}" bindtap="onTagFilter">
+          <text class="dist-name">{{item.name}}</text>
+          <view class="dist-bar"><view class="dist-fill" style="width:{{item.count * 100 / distMax}}%"></view></view>
+          <text class="dist-cnt">{{item.count}} 题</text>
+        </view>
+        <view wx:if="{{distMore && !distExpanded}}" class="dist-more pressable-sm" bindtap="toggleDist">展开全部 {{distAxes.length}} 个知识点 ›</view>
+        <view wx:if="{{distExpanded && distMore}}" class="dist-more pressable-sm" bindtap="toggleDist">收起 ›</view>
+      </view>
+      <view wx:else class="hint">这一科暂无未攻克错题，太棒了</view>
+    </view>
   </view>
 
   <!-- 错题清单 -->
