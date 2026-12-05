@@ -122,6 +122,8 @@ Page({
         conquered, statusKey: conquered ? 'conquered' : 'active',
         masteryLabel, masteryClass,
         due: dueNow,
+        // 复习中：未攻克 且 未到期（与卡片徽章 masteryLabel 同源，供筛选使用）
+        reviewing: !conquered && !dueNow,
         dueLabel: store.fmtDue(w),
         wrongCount: w.wrongCount, continuousCorrect: w.continuousCorrect,
         dots: [0, 1, 2].map(i => i < w.reviewStage),
@@ -144,8 +146,8 @@ Page({
       })
     // 错因候选：固定四类、去重互斥，不再从数据里动态拼出重复「知识性」
     const errorOptions = ET_OPTIONS.map(x => x.v)
-    // 状态分段收敛为三态：全部（首项承担）/ 待重刷 / 已攻克
-    const statusOptions = [{ key: 'due', label: '待重刷' }, { key: 'conquered', label: '已攻克' }]
+    // 状态筛选：全部（首项承担）/ 待重刷 / 复习中 / 已攻克，与卡片徽章三态完全对齐
+    const statusOptions = [{ key: 'due', label: '待重刷' }, { key: 'reviewing', label: '复习中' }, { key: 'conquered', label: '已攻克' }]
 
     // 当前学科：保持已选（仍在候选内时）；否则默认第一科（按用户学科顺序，稳定不跳）
     let subject = this.data.subject
@@ -296,6 +298,7 @@ Page({
       if (d.subject && x.subject !== d.subject) return false
       if (d.filterError && x.errorType !== d.filterError) return false
       if (d.filterStatus === 'due' && !x.due) return false
+      if (d.filterStatus === 'reviewing' && !x.reviewing) return false
       if (d.filterStatus === 'conquered' && !x.conquered) return false
       if (d.filterTag && (x.tagNames || []).indexOf(d.filterTag) < 0) return false
       return true
@@ -410,7 +413,7 @@ Page({
     const etMap = ET_MAP
     const scopeText = (this.data.subject || '全部学科') +
       (this.data.filterError ? ' · ' + (etMap[this.data.filterError] || '') : '') +
-      (this.data.filterStatus === 'due' ? ' · 待重刷' : this.data.filterStatus === 'conquered' ? ' · 已攻克' : '')
+      (this.data.filterStatus === 'due' ? ' · 待重刷' : this.data.filterStatus === 'reviewing' ? ' · 复习中' : this.data.filterStatus === 'conquered' ? ' · 已攻克' : '')
     wx.showLoading({ title: '正在生成 PDF…', mask: true })
     try {
       const r = await pdfWriter.wrongBookToPdf(pairs, mode, {
