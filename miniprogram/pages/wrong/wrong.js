@@ -55,7 +55,9 @@ Page({
     distAxes: [], distTotal: 0, distMax: 1, distHasRadar: false,
     totalCount: 0, activeCount: 0, conqueredCount: 0,
     distBars: [], distMore: 0, distExpanded: false,
-    distCollapsed: false,  // 错题分布卡是否折叠收起（用 hidden 保留 canvas，重开无需重绘）
+    distCollapsed: true,   // 错题分析默认折叠，点标题展开（hidden 保留 canvas）
+    // 当前学科统计（标题栏口径，与全库统计分开）
+    subjectTotal: 0, subjectDue: 0, subjectConquered: 0,
     // 【UX 规范·错题列表】卡片原地展开（替代旧详情弹窗）：expandedQid=已展开的题，
     // revealedQid=已点开解析的题（展开后仍先回忆、再看解析，两段式不变）
     expandedQid: '', revealedQid: '', booting: true,
@@ -101,6 +103,10 @@ Page({
       const et = normEt(w.errorType)
       const etClass = (et === 'knowledge' || et === 'method') ? 'r' : 'y'
       const conquered = w.status === 'conquered'
+      const dueNow = store.isDue(w) && !conquered
+      // 掌握状态统一三态：待重刷 / 复习中 / 已攻克（替代含义模糊的三颗星）
+      const masteryLabel = conquered ? '已攻克' : (dueNow ? '待重刷' : '复习中')
+      const masteryClass = conquered ? 'ok' : (dueNow ? 'todo' : 'ing')
       const vis = subjMeta(q.subject || '未分类')
       // 知识点名称完整保留（不在数据层截断，展示层按需换行），供分布与清单复用
       const tagNames = (q.tags || q.knowledge_tags || []).map(t => store.kName(t, q.subject))
@@ -114,13 +120,8 @@ Page({
         stabText: (Number(w.stability) > 0 && w.status !== 'conquered') ? (adviceByDays(w.stability) + ' · 记得越牢间隔越长') : '',
         stabShort: (Number(w.stability) > 0 && w.status !== 'conquered') ? adviceByDays(w.stability) : '',
         conquered, statusKey: conquered ? 'conquered' : 'active',
-        // 三阶星级（UX 规范 03）：☆☆☆ 待重刷 / ★☆☆~★★☆ 巩固中（按连对数）/ ✦✦✦ 已点亮（已攻克）
-        starGlyph: conquered ? '✦✦✦' : (w.continuousCorrect >= 2 ? '★★☆' : (w.continuousCorrect === 1 ? '★☆☆' : '☆☆☆')),
-        // P2：逐星拆分供展开时错峰绽放（仅已攻克的 ✦✦✦ 在 .open 下播 sgPop，见 wrong.wxss）
-        starsArr: (conquered ? '✦✦✦' : (w.continuousCorrect >= 2 ? '★★☆' : (w.continuousCorrect === 1 ? '★☆☆' : '☆☆☆'))).split(''),
-        starLabel: conquered ? '已点亮' : (w.continuousCorrect >= 1 ? '巩固中' : '待重刷'),
-        starCls: conquered ? 'lit' : (w.continuousCorrect >= 1 ? 'mid' : 'todo'),
-        due: store.isDue(w) && !conquered,
+        masteryLabel, masteryClass,
+        due: dueNow,
         dueLabel: store.fmtDue(w),
         wrongCount: w.wrongCount, continuousCorrect: w.continuousCorrect,
         dots: [0, 1, 2].map(i => i < w.reviewStage),
@@ -163,6 +164,9 @@ Page({
       totalCount: allList.length,
       activeCount: allList.filter(x => !x.conquered).length,
       conqueredCount: allList.filter(x => x.conquered).length,
+      subjectTotal: allList.filter(x => x.subject === subject).length,
+      subjectDue: allList.filter(x => x.subject === subject && x.due).length,
+      subjectConquered: allList.filter(x => x.subject === subject && x.conquered).length,
       subject
     }, () => {
       this._syncTabBar()
@@ -205,35 +209,38 @@ Page({
   },
 
   goReview() {
-    // 【统一口径】卡片可练数=当前筛选后待重刷题数(practiceDue)，与实际队列一致
-    const practice = (this.data.practiceDue != null && this.data.practiceDue >= 0)
-      ? this.data.practiceDue : this.data.dueInSubject
-    if (practice <= 0) {
-      wx.showToast({ title: '当前筛选下暂无待重刷题，试试清除筛选', icon: 'none' })
+    // 今日复习卡按「当前学科待重刷」口径：卡片显示的数字与实际重刷队列完全一致
+    const subject = this.data.subject || ''
+    const qids = (this.data.allList || []).filter(x => x.subject === subject && x.due).map(x => x.qid)
+    if (!qids.length) {
+      wx.showToast({ title: '当前学科今日已无待重刷题', icon: 'none' })
       return
     }
-    // 把「当前筛选命中的待重刷 qid」传给复习页，云端只在这一批题里组卷
-    const qids = (this.data.list || []).filter(x => x.due).map(x => x.qid)
     try { getApp().globalData._reviewQids = qids } catch (e) {}
-    const subject = this.data.subject || ''
     wx.navigateTo({ url: '/pages/review/review' + (subject ? '?subject=' + encodeURIComponent(subject) : '') })
   },
 
   toggleDist() {
     this.setData({ distExpanded: !this.data.distExpanded }, () => this._applyDist())
   },
-  // 错题分布卡：标题栏点击折叠/收起（默认展开）
+  // 错题分析：标题栏点击展开/收起（默认折叠，展开时补一次雷达绘制）
   toggleDistCollapse() {
-    this.setData({ distCollapsed: !this.data.distCollapsed })
+    const next = !this.data.distCollapsed
+    this.setData({ distCollapsed: next }, () => { if (!next) this._applyDist() })
   },
   // 学科选择：分布与清单共用同一个值，点任意一处两处同步
   onSubjectPick(e) {
     const v = e.currentTarget.dataset.v || ''
     if (!v || v === this.data.subject) return
     this.setData({ subject: v, distExpanded: false, filterTag: '' }, () => {
-      // 【统一口径】待重刷数从同一 allList 派生；reviewDone/practiceDue 由 _localFilter 统一计算
-      const dueInSubject = (this.data.allList || []).filter(x => x.subject === v && x.due).length
-      this.setData({ dueInSubject })
+      // 学科统计与标题栏同步（单一数据源 allList）
+      const sub = (this.data.allList || []).filter(x => x.subject === v)
+      this.setData({
+        dueInSubject: sub.filter(x => x.due).length,
+        subjectTotal: sub.length,
+        subjectDue: sub.filter(x => x.due).length,
+        subjectConquered: sub.filter(x => x.conquered).length
+      })
       this._localFilter(); this._applyDist()
     })
   },

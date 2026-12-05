@@ -117,7 +117,7 @@
   border-radius: 50%;
   background: #1E293B;
   border: 5rpx solid #ffffff;
-  box-shadow: 0 10rpx 24rpx rgba(30,41,59,.32);
+  box-shadow: 0 6rpx 16rpx rgba(32,45,66,.18);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -125,12 +125,12 @@
   flex-shrink: 0;
 }
 .big-ico { width: 56rpx; height: 56rpx; }
-.tab-item.big.on .big-circle { box-shadow: 0 10rpx 24rpx rgba(30,41,59,.32), 0 0 0 5rpx #F59E0B; }
+.tab-item.big.on .big-circle { box-shadow: 0 6rpx 16rpx rgba(32,45,66,.18), 0 0 0 5rpx #F59E0B; }
 .big-txt { margin-top: 6rpx; }
 /* 深色：星金圆底 + 墨蓝相机 */
 .theme-dark .big-circle {
   background: #F7D98F;
   border-color: #101010;
-  box-shadow: 0 10rpx 24rpx rgba(0,0,0,.55);
+  box-shadow: 0 6rpx 16rpx rgba(0,0,0,.35);
 }
-.theme-dark .tab-item.big.on .big-circle { box-shadow: 0 10rpx 24rpx rgba(0,0,0,.55), 0 0 0 5rpx rgba(247,217,143,.5); }
+.theme-dark .tab-item.big.on .big-circle { box-shadow: 0 6rpx 16rpx rgba(0,0,0,.35), 0 0 0 5rpx rgba(247,217,143,.5); }
