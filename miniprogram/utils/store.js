@@ -54,7 +54,13 @@ const NEW_PAPER_QUESTIONS = [
 ]
 
 /* ============ 时间工具 ============ */
-function offsetNow() { const s = getState(); return new Date(Date.now() + (s.dayOffset || 0) * 86400000) }
+// 【时间口径警示 · 勿再引入偏移】本地到期判定必须统一用真实时间 new Date()。
+// 历史教训：曾存在 dayOffset「模拟次日」偏移（advanceDay 写入），导致本地 offsetNow()
+// 与云端组卷/判分的 Date.now() 两套口径打架，引发「清单显示有题、点进去提示已复习完」
+// （v1.9.47→v1.9.48 已修）。advanceDay 已移除，此处刻意不再读取任何偏移量，
+// 保证错题本「待重刷」与首页打卡组卷、重刷队列的时间基准严格同源。若未来需要「模拟次日」
+// 功能，必须前端组卷/云端判分同步改用同一偏移，或改走 qid 白名单（见 submitAnswer.reviewQueue）。
+function offsetNow() { return new Date() }
 function dateStr(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
 function isoAdd(dateStrBase, days) { const d = new Date(dateStrBase + 'T00:00:00'); d.setDate(d.getDate() + days); return d.toISOString() }
 function isDue(w) { return new Date(w.nextReviewAt) <= offsetNow() }
@@ -75,7 +81,6 @@ function seedState() {
   })
   const today = dateStr(new Date())
   return {
-    dayOffset: 0,
     questions: JSON.parse(JSON.stringify(SEED_QUESTIONS)),
     papers: [{ id: 'p1', title: '九年级数学·月考卷（二）', subject: '数学', grade: '九年级', count: 12, status: 'confirmed' }],
     mastery,
@@ -297,16 +302,6 @@ function finishTask(s) {
   saveState(s)
 }
 
-function advanceDay(s) {
-  s.dayOffset = (s.dayOffset || 0) + 1
-  s.dailyTask = null
-  const g = s.gamification
-  const prev = dateStr(new Date(Date.now() + (s.dayOffset - 1) * 86400000))
-  if (g.checkinDates.indexOf(prev) >= 0) g.streak++
-  saveState(s)
-  return s
-}
-
 function loadSamplePaper(s) {
   const pid = 'p' + (s.papers.length + 1)
   s.papers.push({ id: pid, title: '数学·几何与函数专项卷', subject: '数学', grade: '九年级', count: NEW_PAPER_QUESTIONS.length, status: 'pending' })
@@ -501,7 +496,7 @@ module.exports = {
   STORE_KEY, KNOWLEDGE, kName,
   getState, saveState, resetState,
   dateStr, isoAdd, isDue, fmtDue, offsetNow,
-  composeTask, submitAnswer, finishTask, advanceDay,
+  composeTask, submitAnswer, finishTask,
   loadSamplePaper, loadCloudPaper, confirmQ, removePendingQuestion, confirmAll, editPendingQ, openPaperForEdit,
   applyCloudGamification, planetStage, weekAccuracy, ENERGY_RULES, PLANET_PATH,
   getFarms, saveFarms, ensureLocalFarm, localFarmSpend
