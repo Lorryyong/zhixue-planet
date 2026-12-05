@@ -27,15 +27,15 @@
     <text class="export-link pressable-sm" bindtap="printTip">导出错题册 ›</text>
   </view>
 
-  <!-- 第一层：状态筛选（全部 / 待重刷 / 已攻克，三档等宽） -->
-  <view class="seg">
-    <view class="seg-i pressable-sm {{filterStatus===''?'on':''}}" data-v="" bindtap="onFilterStatus">全部</view>
-    <view wx:for="{{statusOptions}}" wx:key="key" class="seg-i pressable-sm {{filterStatus===item.key?'on':''}}" data-v="{{item.key}}" bindtap="onFilterStatus">{{item.label}}</view>
-  </view>
+  <!-- 第一层：状态筛选（胶囊标签，与错因行同款同宽） -->
+  <scroll-view scroll-x class="rail status-rail" show-scrollbar="{{false}}">
+    <view class="chip pressable-sm {{filterStatus===''?'on':''}}" data-v="" bindtap="onFilterStatus">全部</view>
+    <view wx:for="{{statusOptions}}" wx:key="key" class="chip pressable-sm {{filterStatus===item.key?'on':''}}" data-v="{{item.key}}" bindtap="onFilterStatus">{{item.label}}</view>
+  </scroll-view>
 
   <!-- 第二层：错因筛选（横向滚动标签） -->
   <scroll-view scroll-x class="rail err-rail" show-scrollbar="{{false}}">
-    <view class="chip pressable-sm {{filterError===''?'on':''}}" data-v="" bindtap="onFilterError">全部错因</view>
+    <view class="chip pressable-sm {{filterError===''?'on':''}}" data-v="" bindtap="onFilterError">全部</view>
     <view wx:for="{{errorChips}}" wx:key="key" class="chip pressable-sm {{filterError===item.key?'on':''}}" data-v="{{item.key}}" bindtap="onFilterError">{{item.label}}</view>
   </scroll-view>
 

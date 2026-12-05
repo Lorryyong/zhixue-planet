@@ -6,6 +6,7 @@
 .rail{white-space:nowrap;margin-bottom:18rpx}
 .chip{display:inline-block;padding:22rpx 30rpx;border-radius:999rpx;background:var(--card);border:2rpx solid var(--line);color:var(--ink);font-size:25rpx;font-weight:600;margin-right:14rpx;line-height:1.25}
 .chip.on{background:#202D42;color:#fff;border-color:#202D42}
+.status-rail{margin:4rpx 0 0}
 .err-rail{margin:18rpx 0 12rpx}
 
 /* 今日复习卡：页面唯一主视觉焦点 */
@@ -27,9 +28,6 @@
 .filter-clear{color:var(--gold-deep);font-weight:600}
 
 /* 两段筛选：状态三档等宽 + 错因滚动 */
-.seg{display:flex;background:var(--soft);border:2rpx solid var(--line);border-radius:999rpx;padding:6rpx;margin:4rpx 0 4rpx}
-.seg-i{flex:1;text-align:center;font-size:25rpx;font-weight:600;color:var(--muted);padding:16rpx 0;border-radius:999rpx}
-.seg-i.on{background:#202D42;color:#fff;font-weight:700;box-shadow:none}
 
 /* 轻量错题列表：分割线式卡片，无厚重阴影 */
 .list-card{background:transparent;padding:0}
@@ -101,7 +99,7 @@
 .hint{font-size:24rpx;color:var(--muted);text-align:center;padding:30rpx 0;line-height:1.6}
 
 /* 深色皮肤：选中态与焦点卡换成金色调 */
-.theme-dark .chip.on,.theme-dark .seg-i.on,.theme-dark .etchip.on{background:#F7D98F;color:#17150f;border-color:#F7D98F}
+.theme-dark .chip.on,.theme-dark .etchip.on{background:#F7D98F;color:#17150f;border-color:#F7D98F}
 .theme-dark .review-entry{background:linear-gradient(120deg,#3a2d12,#5a4620);box-shadow:0 8rpx 20rpx rgba(0,0,0,.4)}
 .theme-dark .re-t,.theme-dark .re-eyebrow,.theme-dark .re-s{color:#F7D98F}
 .theme-dark .d-hint{background:#F7D98F;color:#17150f}
