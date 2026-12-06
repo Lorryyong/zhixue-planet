@@ -277,6 +277,12 @@ async function composeTask(subject, makeupDate) {
   await auth.ensureStudentId() // 触发首次登录建档；身份由云端注入，无需下传
   const payload = { subject: subject || '综合' }
   if (makeupDate) payload.makeupDate = makeupDate
+  // 【今日已刷去重】把本机今日答过的题 qid 带给云端，组卷时排除这些题，
+  // 避免错题本已刷的题又在首页打卡重复出现（刷完一道题当天不再重刷）。
+  try {
+    const reviewed = store.getReviewedTodaySet()
+    if (reviewed && reviewed.size) payload.reviewedQids = Array.from(reviewed)
+  } catch (e) {}
   const r = await cloud.call('composeTask', payload)
   if (!r || r.code !== 0) {
     const err = new Error((r && r.message) || '云端组卷失败')
