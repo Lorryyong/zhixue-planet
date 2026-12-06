@@ -332,6 +332,11 @@ async function submitAnswerImpl(qid, answer, selfGrade, opts) {
   }
 
   const correct = !!r.correct
+  // 【今日已刷记账·答过即算】本机按当天记 qid，供错题重刷「每天每题只刷一次」剔除。
+  // 覆盖所有入口（打卡/重刷/同类），不论对错；重复提交与已攻克跳过不计。
+  if (!r.duplicate && !r.alreadyConquered) {
+    try { store.markReviewed(qid) } catch (e) {}
+  }
   // 【B 提速】回包带全量数组（任务完成/幂等重复）→ 全量替换；中间题只有增量 → 增量合并
   if (Array.isArray(r.mastery) || Array.isArray(r.wrongbook)) {
     cacheSnapshots(r.mastery, r.wrongbook)
@@ -460,6 +465,8 @@ async function reviewAnswer(qid, remembered) {
     const n = Number(wx.getStorageSync('zx_total_answers_v1')) || 0
     wx.setStorageSync('zx_total_answers_v1', n + 1)
   } catch (e) {}
+  // 今日已刷记账（旧版闪卡自评入口，答过即算）
+  if (!r.alreadyConquered) { try { store.markReviewed(qid) } catch (e) {} }
   store.saveState(s)
   return r
 }

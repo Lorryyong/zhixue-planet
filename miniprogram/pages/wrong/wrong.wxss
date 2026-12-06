@@ -40,6 +40,8 @@
 .wi-badges{display:flex;flex-wrap:wrap;gap:8rpx;margin-top:10rpx}
 .wi-qtype{font-size:22rpx;color:var(--gold-tx);background:var(--cream);border-radius:8rpx;padding:4rpx 12rpx}
 .wi-tag{font-size:22rpx;color:var(--muted);background:var(--soft);border-radius:8rpx;padding:4rpx 12rpx}
+.wi-reviewed{font-size:22rpx;color:#8A6D2F;background:#F7E9C6;border-radius:8rpx;padding:4rpx 12rpx;font-weight:700}
+.theme-dark .wi-reviewed{color:#F7D98F;background:rgba(247,217,143,.16)}
 .wi-meta{display:flex;align-items:center;gap:8rpx;font-size:24rpx;color:var(--muted);margin-top:10rpx;flex-wrap:wrap}
 .et-dot{width:12rpx;height:12rpx;border-radius:50%;flex-shrink:0}
 .wi-side{display:flex;flex-direction:column;align-items:flex-end;gap:14rpx;flex-shrink:0}

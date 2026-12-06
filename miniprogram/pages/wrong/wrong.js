@@ -57,7 +57,7 @@ Page({
     distBars: [], distMore: 0, distExpanded: false,
     distCollapsed: true,   // 错题分析默认折叠，点标题展开（hidden 保留 canvas）
     // 当前学科统计（标题栏口径，与全库统计分开）
-    subjectTotal: 0, subjectDue: 0, subjectConquered: 0,
+    subjectTotal: 0, subjectDue: 0, subjectBrushable: 0, subjectReviewedToday: 0, subjectConquered: 0,
     // 【UX 规范·错题列表】卡片原地展开（替代旧详情弹窗）：expandedQid=已展开的题，
     // revealedQid=已点开解析的题（展开后仍先回忆、再看解析，两段式不变）
     expandedQid: '', revealedQid: '', booting: true,
@@ -95,6 +95,9 @@ Page({
   refresh() {
     const s = store.getState()
     const etMap = ET_MAP
+    // 今日已刷（本机·当天）：答过的 qid 今天不再进重刷队列。答完题 next_review_at 会顺延，
+    // 但后台提交延迟期间本地快照未刷新时仍可能重复点重刷，故用本地记账做硬剔除。
+    const reviewedSet = store.getReviewedTodaySet()
     const allList = s.wrongbook.map(w => {
       const q = s.questions.find(x => x.id === w.questionId)
       if (!q) return null
@@ -122,6 +125,8 @@ Page({
         conquered, statusKey: conquered ? 'conquered' : 'active',
         masteryLabel, masteryClass,
         due: dueNow,
+        // 今日已刷（本机当天）：答过即算，重刷队列会剔除；未攻克仍保留原三态徽章展示
+        reviewedToday: reviewedSet.has(w.questionId),
         // 复习中：未攻克 且 未到期（与卡片徽章 masteryLabel 同源，供筛选使用）
         reviewing: !conquered && !dueNow,
         dueLabel: store.fmtDue(w),
@@ -168,6 +173,9 @@ Page({
       conqueredCount: allList.filter(x => x.conquered).length,
       subjectTotal: allList.filter(x => x.subject === subject).length,
       subjectDue: allList.filter(x => x.subject === subject && x.due).length,
+      // 今日可刷数：待重刷 且 今天没答过（卡片数字与重刷队列同源，避免数字对不上）
+      subjectBrushable: allList.filter(x => x.subject === subject && x.due && !x.reviewedToday).length,
+      subjectReviewedToday: allList.filter(x => x.subject === subject && x.reviewedToday && !x.conquered).length,
       subjectConquered: allList.filter(x => x.subject === subject && x.conquered).length,
       subject
     }, () => {
@@ -211,11 +219,13 @@ Page({
   },
 
   goReview() {
-    // 今日复习卡按「当前学科待重刷」口径：卡片显示的数字与实际重刷队列完全一致
+    // 今日复习卡按「当前学科可重刷」口径：待重刷 且 今天没答过（每道题每天只刷一次，本机限制）
     const subject = this.data.subject || ''
-    const qids = (this.data.allList || []).filter(x => x.subject === subject && x.due).map(x => x.qid)
+    const qids = (this.data.allList || [])
+      .filter(x => x.subject === subject && x.due && !x.reviewedToday)
+      .map(x => x.qid)
     if (!qids.length) {
-      wx.showToast({ title: '当前学科今日已无待重刷题', icon: 'none' })
+      wx.showToast({ title: this.data.subjectReviewedToday > 0 ? '今日待重刷题已刷完，明天再来' : '当前学科今日已无待重刷题', icon: 'none' })
       return
     }
     try { getApp().globalData._reviewQids = qids } catch (e) {}
@@ -241,6 +251,8 @@ Page({
         dueInSubject: sub.filter(x => x.due).length,
         subjectTotal: sub.length,
         subjectDue: sub.filter(x => x.due).length,
+        subjectBrushable: sub.filter(x => x.due && !x.reviewedToday).length,
+        subjectReviewedToday: sub.filter(x => x.reviewedToday && !x.conquered).length,
         subjectConquered: sub.filter(x => x.conquered).length
       })
       this._localFilter(); this._applyDist()

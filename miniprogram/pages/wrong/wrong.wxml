@@ -11,14 +11,14 @@
     <view wx:for="{{subjectOptions}}" wx:key="*this" class="chip pressable-sm {{subject===item?'on':''}}" data-v="{{item}}" bindtap="onSubjectPick">{{item}}</view>
   </scroll-view>
 
-  <!-- 2.3 今日复习卡片：页面唯一主视觉焦点，高度约 110~125px -->
-  <view wx:if="{{subject}}" class="review-entry pressable-sm {{subjectDue===0?'review-done':''}}" bindtap="goReview">
+  <!-- 2.3 今日复习卡片：页面唯一主视觉焦点，高度约 110~125px；数字=今天还能刷的（待重刷且今日未刷） -->
+  <view wx:if="{{subject}}" class="review-entry pressable-sm {{subjectBrushable===0?'review-done':''}}" bindtap="goReview">
     <view class="re-main">
       <view class="re-eyebrow">今日复习 · {{subject}}</view>
-      <view class="re-t">{{subjectDue===0 ? '今日已完成 ✓' : '开始重刷'}}</view>
-      <view class="re-s">{{subjectDue===0 ? '这一科今天没有待重刷题，明天再来巩固' : (subjectDue + ' 道待重刷 · 逐题作答并混入系统同类题')}}</view>
+      <view class="re-t">{{subjectBrushable===0 ? (subjectReviewedToday>0 ? '今日已刷完 ✓' : '今日已完成 ✓') : '开始重刷'}}</view>
+      <view class="re-s">{{subjectBrushable===0 ? (subjectReviewedToday>0 ? '今天已刷 ' + subjectReviewedToday + ' 道，每道每天限刷一次，明天再来' : '这一科今天没有待重刷题，明天再来巩固') : (subjectBrushable + ' 道可重刷' + (subjectReviewedToday>0 ? ' · 今日已刷 '+subjectReviewedToday+' 道' : '') + ' · 逐题作答并混入系统同类题')}}</view>
     </view>
-    <view class="re-go">{{subjectDue===0 ? '已完成' : '去重刷 ›'}}</view>
+    <view class="re-go">{{subjectBrushable===0 ? '已完成' : '去重刷 ›'}}</view>
   </view>
 
   <!-- 2.4 我的错题 -->
@@ -62,6 +62,7 @@
           <view class="wi-badges">
             <text class="wi-qtype">{{item.qTypeLabel}}</text>
             <text wx:for="{{item.tagNames}}" wx:for-item="t" wx:key="*this" class="wi-tag">{{t}}</text>
+            <text wx:if="{{item.reviewedToday}}" class="wi-reviewed">今日已刷</text>
           </view>
           <view class="wi-meta">
             <text class="et-dot" style="background:{{item.etColor}}"></text>

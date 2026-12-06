@@ -72,6 +72,43 @@ function fmtDue(w) {
 }
 function uniq(arr) { return [...new Set(arr)] }
 
+/* ============ 今日已刷记账（本机·当天·答过即算） ============
+ * 独立 localStorage，按本机真实日期存「今天答过的 qid」。
+ * 用途：错题重刷每天每道题只允许一次，今天答过（不论对错、不论打卡/重刷/同类入口）
+ * 就从重刷队列剔除。只本机生效，不跨设备；日期用 dateStr(new Date())，与 offsetNow()
+ * （已固定真实时间）同源。只保留最近 2 天，防止无限膨胀。
+ * 注意：这是「已作答」记账，与掌握度/next_review_at 是两套独立维度，不互相覆盖。 */
+const REVIEWED_KEY = 'zx_reviewed_map_v2'
+function _reviewedMap() { try { return wx.getStorageSync(REVIEWED_KEY) || {} } catch (e) { return {} } }
+function markReviewed(qid) {
+  if (!qid) return
+  try {
+    const today = dateStr(new Date())
+    const map = _reviewedMap()
+    const arr = map[today] || []
+    if (arr.indexOf(qid) < 0) {
+      arr.push(qid)
+      map[today] = arr
+      // 只保留最近 2 个日期
+      const keys = Object.keys(map).sort()
+      while (keys.length > 2) { delete map[keys.shift()] }
+      wx.setStorageSync(REVIEWED_KEY, map)
+    }
+  } catch (e) {}
+}
+function reviewedToday(qid) {
+  try {
+    const today = dateStr(new Date())
+    return (_reviewedMap()[today] || []).indexOf(qid) >= 0
+  } catch (e) { return false }
+}
+function getReviewedTodaySet() {
+  try {
+    const today = dateStr(new Date())
+    return new Set(_reviewedMap()[today] || [])
+  } catch (e) { return new Set() }
+}
+
 /* ============ 状态读写 ============ */
 function seedState() {
   const scores = [58, 72, 86, 45, 63, 90, 70, 88]
@@ -243,6 +280,8 @@ function submitAnswer(s, qid, sel) {
   if (existR >= 0) t.results[existR] = recLocal
   else t.results.push(recLocal)
   saveState(s)
+  // 无网络本地降级作答也记「今日已刷」（答过即算，含错题重刷场景）
+  try { markReviewed(qid) } catch (e) {}
   return { correct, q, deltas }
 }
 
@@ -496,6 +535,7 @@ module.exports = {
   STORE_KEY, KNOWLEDGE, kName,
   getState, saveState, resetState,
   dateStr, isoAdd, isDue, fmtDue, offsetNow,
+  markReviewed, reviewedToday, getReviewedTodaySet,
   composeTask, submitAnswer, finishTask,
   loadSamplePaper, loadCloudPaper, confirmQ, removePendingQuestion, confirmAll, editPendingQ, openPaperForEdit,
   applyCloudGamification, planetStage, weekAccuracy, ENERGY_RULES, PLANET_PATH,
