@@ -51,6 +51,9 @@ Component({
     onTap(e) {
       const { path, index } = e.currentTarget.dataset
       if (index === this.data.selected) return
+      // 乐观更新：先把选中态与金线动画在点击瞬间就开播（与切页并行），
+      // 不再等目标页 onShow 才 setData——消除「新页先到、金线后追」的慢半拍感。
+      this.setData({ selected: index })
       wx.switchTab({ url: path })
     }
   }

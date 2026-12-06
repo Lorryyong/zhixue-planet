@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <view class="hd">
     <view class="hi">能量明细与补签卡<text class="small">查看能量收支，用补签卡延续连续打卡</text></view>
   </view>

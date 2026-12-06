@@ -105,14 +105,13 @@ page {
 /* P0-2 页面内容入场：260ms 淡入 + 上移 14rpx，仅首次显示（tab 页节点常驻、切回不重播） */
 .page-in { animation: pageIn 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
 @keyframes pageIn { from { opacity: 0; transform: translateY(14rpx); } to { opacity: 1; transform: none; } }
-/* 卡片阶梯：父容器挂 .stagger，子卡依次 +40ms，封顶第 6 张
-   （WXSS 不支持 * 通配选择器：子元素列显式元素并集；实际子元素均为 view，余者为兜底） */
-.stagger > view, .stagger > text, .stagger > image, .stagger > button { animation: pageIn 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
-.stagger > view:nth-child(2), .stagger > text:nth-child(2), .stagger > image:nth-child(2), .stagger > button:nth-child(2) { animation-delay: 40ms; }
-.stagger > view:nth-child(3), .stagger > text:nth-child(3), .stagger > image:nth-child(3), .stagger > button:nth-child(3) { animation-delay: 80ms; }
-.stagger > view:nth-child(4), .stagger > text:nth-child(4), .stagger > image:nth-child(4), .stagger > button:nth-child(4) { animation-delay: 120ms; }
-.stagger > view:nth-child(5), .stagger > text:nth-child(5), .stagger > image:nth-child(5), .stagger > button:nth-child(5) { animation-delay: 160ms; }
-.stagger > view:nth-child(n+6), .stagger > text:nth-child(n+6), .stagger > image:nth-child(n+6), .stagger > button:nth-child(n+6) { animation-delay: 200ms; }
+/* 卡片阶梯：父容器挂 .stagger，子卡依次 +40ms，封顶第 6 张 */
+.stagger > view { animation: pageIn 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+.stagger > view:nth-child(2) { animation-delay: 40ms; }
+.stagger > view:nth-child(3) { animation-delay: 80ms; }
+.stagger > view:nth-child(4) { animation-delay: 120ms; }
+.stagger > view:nth-child(5) { animation-delay: 160ms; }
+.stagger > view:nth-child(n+6) { animation-delay: 200ms; }
 
 /* P1-6 列表项阶梯入场：单项 240ms，delay 由行内 style 给（每项 +40ms、封顶第 8 项 280ms） */
 .li-in { animation: liIn 240ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
@@ -142,45 +141,16 @@ page {
 @keyframes skelShine { from { background-position: 180% 0; } to { background-position: -80% 0; } }
 .theme-dark .skel::after { background: linear-gradient(100deg, transparent 30%, rgba(247, 217, 143, .12) 50%, transparent 70%); background-size: 220% 100%; }
 
-/* P2-2 完成页结算行阶梯入场：每行 +60ms
-   （WXSS 不支持 * 通配选择器：子元素列显式元素并集；实际子元素为 image/view/button） */
-.fin-in > view, .fin-in > text, .fin-in > image, .fin-in > button { animation: pageIn 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
-.fin-in > view:nth-child(2), .fin-in > text:nth-child(2), .fin-in > image:nth-child(2), .fin-in > button:nth-child(2) { animation-delay: 60ms; }
-.fin-in > view:nth-child(3), .fin-in > text:nth-child(3), .fin-in > image:nth-child(3), .fin-in > button:nth-child(3) { animation-delay: 120ms; }
-.fin-in > view:nth-child(4), .fin-in > text:nth-child(4), .fin-in > image:nth-child(4), .fin-in > button:nth-child(4) { animation-delay: 180ms; }
-.fin-in > view:nth-child(n+5), .fin-in > text:nth-child(n+5), .fin-in > image:nth-child(n+5), .fin-in > button:nth-child(n+5) { animation-delay: 240ms; }
+/* P2-2 完成页结算行阶梯入场：每行 +60ms */
+.fin-in > view { animation: pageIn 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+.fin-in > view:nth-child(2) { animation-delay: 60ms; }
+.fin-in > view:nth-child(3) { animation-delay: 120ms; }
+.fin-in > view:nth-child(4) { animation-delay: 180ms; }
+.fin-in > view:nth-child(n+5) { animation-delay: 240ms; }
 
 /* P2-4 减少动态：根容器挂 .reduce-motion 后，作用域内全部动画/过渡直切
-   （WXSS 的 prefers-reduced-motion 在微信端不可靠，走设置开关兜底）
-   （WXSS 不支持 * 通配选择器：后代元素列显式元素并集；覆盖清单：
-     全站 wxml 实际用到的 view/text/button/image/input/picker/scroll-view/textarea/canvas/switch/swiper/swiper-item，
-     外加 navigator/icon/progress/checkbox/radio/slider/label/form/cover-view/video/map/movable-view/movable-area/rich-text 兜底。
-     样式隔离的组件（custom-tab-bar、question-editor）不在 app.wxss 作用域内，各自本地同口径收尾，不在此列） */
-.reduce-motion view, .reduce-motion text, .reduce-motion button, .reduce-motion image,
-.reduce-motion input, .reduce-motion picker, .reduce-motion scroll-view, .reduce-motion textarea,
-.reduce-motion canvas, .reduce-motion switch, .reduce-motion swiper, .reduce-motion swiper-item,
-.reduce-motion navigator, .reduce-motion icon, .reduce-motion progress, .reduce-motion checkbox,
-.reduce-motion radio, .reduce-motion slider, .reduce-motion label, .reduce-motion form,
-.reduce-motion cover-view, .reduce-motion video, .reduce-motion map,
-.reduce-motion movable-view, .reduce-motion movable-area, .reduce-motion rich-text,
-.reduce-motion view::before, .reduce-motion text::before, .reduce-motion button::before,
-.reduce-motion image::before, .reduce-motion input::before, .reduce-motion picker::before,
-.reduce-motion scroll-view::before, .reduce-motion textarea::before, .reduce-motion canvas::before,
-.reduce-motion switch::before, .reduce-motion swiper::before, .reduce-motion swiper-item::before,
-.reduce-motion navigator::before, .reduce-motion icon::before, .reduce-motion progress::before,
-.reduce-motion checkbox::before, .reduce-motion radio::before, .reduce-motion slider::before,
-.reduce-motion label::before, .reduce-motion form::before, .reduce-motion cover-view::before,
-.reduce-motion video::before, .reduce-motion map::before, .reduce-motion movable-view::before,
-.reduce-motion movable-area::before, .reduce-motion rich-text::before,
-.reduce-motion view::after, .reduce-motion text::after, .reduce-motion button::after,
-.reduce-motion image::after, .reduce-motion input::after, .reduce-motion picker::after,
-.reduce-motion scroll-view::after, .reduce-motion textarea::after, .reduce-motion canvas::after,
-.reduce-motion switch::after, .reduce-motion swiper::after, .reduce-motion swiper-item::after,
-.reduce-motion navigator::after, .reduce-motion icon::after, .reduce-motion progress::after,
-.reduce-motion checkbox::after, .reduce-motion radio::after, .reduce-motion slider::after,
-.reduce-motion label::after, .reduce-motion form::after, .reduce-motion cover-view::after,
-.reduce-motion video::after, .reduce-motion map::after, .reduce-motion movable-view::after,
-.reduce-motion movable-area::after, .reduce-motion rich-text::after {
+   （WXSS 的 prefers-reduced-motion 在微信端不可靠，走设置开关兜底） */
+.reduce-motion view, .reduce-motion text, .reduce-motion image, .reduce-motion button {
   animation-duration: 0.01ms !important; animation-delay: 0ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important; transition-delay: 0ms !important;

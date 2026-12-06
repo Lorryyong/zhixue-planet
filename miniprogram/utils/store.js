@@ -54,7 +54,13 @@ const NEW_PAPER_QUESTIONS = [
 ]
 
 /* ============ 时间工具 ============ */
-function offsetNow() { const s = getState(); return new Date(Date.now() + (s.dayOffset || 0) * 86400000) }
+// 【时间口径警示 · 勿再引入偏移】本地到期判定必须统一用真实时间 new Date()。
+// 历史教训：曾存在 dayOffset「模拟次日」偏移（advanceDay 写入），导致本地 offsetNow()
+// 与云端组卷/判分的 Date.now() 两套口径打架，引发「清单显示有题、点进去提示已复习完」
+// （v1.9.47→v1.9.48 已修）。advanceDay 已移除，此处刻意不再读取任何偏移量，
+// 保证错题本「待重刷」与首页打卡组卷、重刷队列的时间基准严格同源。若未来需要「模拟次日」
+// 功能，必须前端组卷/云端判分同步改用同一偏移，或改走 qid 白名单（见 submitAnswer.reviewQueue）。
+function offsetNow() { return new Date() }
 function dateStr(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
 function isoAdd(dateStrBase, days) { const d = new Date(dateStrBase + 'T00:00:00'); d.setDate(d.getDate() + days); return d.toISOString() }
 function isDue(w) { return new Date(w.nextReviewAt) <= offsetNow() }
@@ -66,6 +72,43 @@ function fmtDue(w) {
 }
 function uniq(arr) { return [...new Set(arr)] }
 
+/* ============ 今日已刷记账（本机·当天·答过即算） ============
+ * 独立 localStorage，按本机真实日期存「今天答过的 qid」。
+ * 用途：错题重刷每天每道题只允许一次，今天答过（不论对错、不论打卡/重刷/同类入口）
+ * 就从重刷队列剔除。只本机生效，不跨设备；日期用 dateStr(new Date())，与 offsetNow()
+ * （已固定真实时间）同源。只保留最近 2 天，防止无限膨胀。
+ * 注意：这是「已作答」记账，与掌握度/next_review_at 是两套独立维度，不互相覆盖。 */
+const REVIEWED_KEY = 'zx_reviewed_map_v2'
+function _reviewedMap() { try { return wx.getStorageSync(REVIEWED_KEY) || {} } catch (e) { return {} } }
+function markReviewed(qid) {
+  if (!qid) return
+  try {
+    const today = dateStr(new Date())
+    const map = _reviewedMap()
+    const arr = map[today] || []
+    if (arr.indexOf(qid) < 0) {
+      arr.push(qid)
+      map[today] = arr
+      // 只保留最近 2 个日期
+      const keys = Object.keys(map).sort()
+      while (keys.length > 2) { delete map[keys.shift()] }
+      wx.setStorageSync(REVIEWED_KEY, map)
+    }
+  } catch (e) {}
+}
+function reviewedToday(qid) {
+  try {
+    const today = dateStr(new Date())
+    return (_reviewedMap()[today] || []).indexOf(qid) >= 0
+  } catch (e) { return false }
+}
+function getReviewedTodaySet() {
+  try {
+    const today = dateStr(new Date())
+    return new Set(_reviewedMap()[today] || [])
+  } catch (e) { return new Set() }
+}
+
 /* ============ 状态读写 ============ */
 function seedState() {
   const scores = [58, 72, 86, 45, 63, 90, 70, 88]
@@ -75,7 +118,6 @@ function seedState() {
   })
   const today = dateStr(new Date())
   return {
-    dayOffset: 0,
     questions: JSON.parse(JSON.stringify(SEED_QUESTIONS)),
     papers: [{ id: 'p1', title: '九年级数学·月考卷（二）', subject: '数学', grade: '九年级', count: 12, status: 'confirmed' }],
     mastery,
@@ -238,6 +280,8 @@ function submitAnswer(s, qid, sel) {
   if (existR >= 0) t.results[existR] = recLocal
   else t.results.push(recLocal)
   saveState(s)
+  // 无网络本地降级作答也记「今日已刷」（答过即算，含错题重刷场景）
+  try { markReviewed(qid) } catch (e) {}
   return { correct, q, deltas }
 }
 
@@ -295,16 +339,6 @@ function finishTask(s) {
     g.badges = badges.merge(g.badges || [], badges.evaluate(ctx))
   } catch (e) { /* 徽章判定失败不影响打卡 */ }
   saveState(s)
-}
-
-function advanceDay(s) {
-  s.dayOffset = (s.dayOffset || 0) + 1
-  s.dailyTask = null
-  const g = s.gamification
-  const prev = dateStr(new Date(Date.now() + (s.dayOffset - 1) * 86400000))
-  if (g.checkinDates.indexOf(prev) >= 0) g.streak++
-  saveState(s)
-  return s
 }
 
 function loadSamplePaper(s) {
@@ -501,7 +535,8 @@ module.exports = {
   STORE_KEY, KNOWLEDGE, kName,
   getState, saveState, resetState,
   dateStr, isoAdd, isDue, fmtDue, offsetNow,
-  composeTask, submitAnswer, finishTask, advanceDay,
+  markReviewed, reviewedToday, getReviewedTodaySet,
+  composeTask, submitAnswer, finishTask,
   loadSamplePaper, loadCloudPaper, confirmQ, removePendingQuestion, confirmAll, editPendingQ, openPaperForEdit,
   applyCloudGamification, planetStage, weekAccuracy, ENERGY_RULES, PLANET_PATH,
   getFarms, saveFarms, ensureLocalFarm, localFarmSpend

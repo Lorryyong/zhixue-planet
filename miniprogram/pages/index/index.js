@@ -263,8 +263,9 @@ Page({
       if (t && t.subject === this.data.subject && t.questionIds && t.questionIds.length) {
         const aw = {}
         ;(s.wrongbook || []).forEach(w => { if (w.status === 'active') aw[w.questionId] = true })
+        const reviewedSet = store.getReviewedTodaySet()
         curTotal = t.questionIds.length
-        curWrong = t.questionIds.filter(id => aw[id]).length
+        curWrong = t.questionIds.filter(id => aw[id] && !reviewedSet.has(String(id))).length
       }
       const subjects = names.map(name => {
         const done = doneList.indexOf(name) >= 0
@@ -364,10 +365,13 @@ Page({
       }
       // 构成按「当前任务实际题目」×「错题本 active」实时交叉计算，不依赖组卷时的 composition 快照：
       // 修复旧任务/未到期错题导致 composition.wrong 过期、显示与实际不符的问题。
+      // 【今日已刷去重】已被今日答过的题不再计入「错题重刷」——题目可能是在错题本刷的，
+      // 旧任务 questionIds 已固化、未触发重卷，这里按本机记账实时扣除，保证首页显示自洽。
       const taskIds = t.questionIds || []
+      const reviewedSet = store.getReviewedTodaySet()
       const activeWrongIds = {}
       ;(s.wrongbook || []).forEach(w => { if (w.status === 'active') activeWrongIds[w.questionId] = true })
-      const wrongInTask = taskIds.filter(id => activeWrongIds[id]).length
+      const wrongInTask = taskIds.filter(id => activeWrongIds[id] && !reviewedSet.has(String(id))).length
       this.setData(Object.assign(base, {
         streak: g.streak || 0, acc, conquered,
         taskDone: t.status === 'done', taskCount: taskIds.length,
@@ -391,6 +395,9 @@ Page({
     cloudStore.todayBoard().then(() => {
       this._renderHome()
       this._autoPosition()
+      // 【今日已刷去重】当前科若是「刷题前」生成的旧任务（未开始且含今日已答题），
+      // 主动重卷一次：云端会排除今日已刷题并用其它题补齐，显示与队列一并自洽。
+      this._rebuildIfReviewed(this.data.subject)
       this._ensureSubject(this.data.subject)
       // 顺手预热试卷列表（写原始聚合缓存）：等用户点进试卷页时可直接秒显
       if (!this._prefetchedPapers) {
@@ -711,6 +718,33 @@ Page({
     })
   },
 
+  // 【今日已刷去重】当前科任务若是「刷题前」生成的旧任务（未开始且含今日已答题），
+  // 主动重卷：云端 composeTask 排除今日已刷题并补齐，返回后看板与本地任务一并刷新。
+  // 只在「未开始」(idx=0 且无作答记录)时触发，进行中/已完成的任务绝不打断。
+  _rebuildIfReviewed(subject) {
+    if (!cloud.isCloudReady() || !subject) return
+    if (this._rebuilding && this._rebuilding[subject]) return
+    const t = store.getState().dailyTask
+    if (!t || (t.subject || '综合') !== subject || !t.questionIds || !t.questionIds.length) return
+    if ((t.idx || 0) !== 0 || (t.results && t.results.length)) return
+    let reviewed
+    try { reviewed = store.getReviewedTodaySet() } catch (e) { return }
+    if (!reviewed.size) return
+    const hit = t.questionIds.some(id => reviewed.has(String(id)))
+    if (!hit) return
+    this._rebuilding = this._rebuilding || {}
+    this._rebuilding[subject] = true
+    wx.showLoading({ title: '更新今日题目…' })
+    cloudStore.composeTask(subject).then(() => {
+      this._rebuilding[subject] = false
+      wx.hideLoading()
+      this._renderHome()
+    }).catch(() => {
+      this._rebuilding[subject] = false
+      wx.hideLoading()
+    })
+  },
+
   // 当前科目还没有今日任务时后台组卷（不阻塞渲染，答题页进入时也会自检组卷）
   _ensureSubject(subject) {
     if (!cloud.isCloudReady() || !subject) return
@@ -780,15 +814,27 @@ Page({
 
   startQuiz() { wx.navigateTo({ url: '/pages/quiz/quiz' }) },
 
-  // 非当前卡上的「开始打卡」：先把选中科目切到这一科，再进答题页（答题页会自检组卷）
-  onCardStart(e) {
+  // 非当前卡上的「开始打卡」：先把选中科目切到这一科，等该科任务组卷就绪后再进答题页。
+  // 【修复】旧实现 _ensureSubject(name) 是异步的却没等，就立即 startQuiz——答题页 ensureTask()
+  // 复用尚未被覆盖的旧 dailyTask（上一科，如地理），出现「点物理卡却答地理题、答完物理仍显示
+  // 未打卡」。改为 await 该科组卷完成后再跳转，确保答题页拿到的是目标科任务。
+  async onCardStart(e) {
     const name = e.currentTarget.dataset.name
-    if (!name || name === this.data.subject) { this.startQuiz(); return }
+    if (!name) { this.startQuiz(); return }
     cloudStore.setPreferredSubject(name)
     const idx = this.data.subjects.findIndex(x => x.name === name)
     this.setData({ subject: name, curIndex: idx >= 0 ? idx : this.data.curIndex })
     this._renderHome()
-    this._ensureSubject(name)
+    // 与目标科不同：确保本地 dailyTask 已切到该科再跳，避免复用上一科任务
+    const s = store.getState()
+    const t = s.dailyTask
+    const taskIsTarget = t && (t.subject || '综合') === name && t.questionIds && t.questionIds.length
+    if (!taskIsTarget && cloud.isCloudReady()) {
+      wx.showLoading({ title: '准备题目…' })
+      try { await cloudStore.composeTask(name) } catch (err) {}
+      wx.hideLoading()
+      this._renderHome()
+    }
     this.startQuiz()
   },
   // 一行入口跳转：数据行 → 我的学情卡；头像 → 我的

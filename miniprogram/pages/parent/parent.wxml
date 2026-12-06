@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <view class="hd">
     <view class="hi">家长绑定与周报订阅<text class="small">云端同步，家长可查看孩子真实学情</text></view>
   </view>

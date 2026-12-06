@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <view class="hd">
     <view class="hd-t">{{from === 'guide' ? '完善你的账号' : '编辑个人资料'}}</view>
     <view class="hd-s">{{from === 'guide' ? '设置头像和昵称，其他同学和老师能更好地认识你' : '头像和昵称会显示在排行榜和学情卡上'}}</view>

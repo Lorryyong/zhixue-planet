@@ -75,7 +75,7 @@
           </view>
           <view class="mc-ringic"><image wx:if="{{item.img}}" class="ic-img-lg" src="{{item.img}}" mode="aspectFit"></image><text wx:else>{{item.icon}}</text></view>
         </view>
-        <view class="mc-pct">今日进度 {{doneCount}}/{{subjects.length}} 科</view>
+        <view class="mc-pct">{{item.done ? '本科今日已完成 ✓' : '本科今日待打卡'}} · 全科 {{doneCount}}/{{subjects.length}}</view>
         <button hover-class="press-hover" wx:if="{{item.done}}" class="mc-btn ghost" bindtap="goWrong">看今天的错题 ›</button>
         <button hover-class="press-hover" wx:else class="mc-btn" disabled="{{item.btnDisabled}}" data-name="{{item.name}}" bindtap="onCardStart">开始打卡</button>
       </view>

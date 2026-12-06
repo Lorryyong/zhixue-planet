@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <view class="hdr">
     <view class="hi">题目校对<text class="small">{{paperTitle}} · 共{{qs.length}}题</text></view>
     <text wx:if="{{qs.length}}" class="tag">{{confirmedCount}}/{{qs.length}}</text>

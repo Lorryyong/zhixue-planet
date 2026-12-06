@@ -1,4 +1,4 @@
-<view class="wrap {{themeClass}}">
+<view class="wrap {{themeClass}} page-in">
   <view class="hd">
     <view class="hi">隐私与未成年人保护<text class="small">你的数据由你掌控，未成年人受到额外保护</text></view>
   </view>

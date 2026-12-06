@@ -55,6 +55,9 @@ Page({
     distAxes: [], distTotal: 0, distMax: 1, distHasRadar: false,
     totalCount: 0, activeCount: 0, conqueredCount: 0,
     distBars: [], distMore: 0, distExpanded: false,
+    distCollapsed: true,   // 错题分析默认折叠，点标题展开（hidden 保留 canvas）
+    // 当前学科统计（标题栏口径，与全库统计分开）
+    subjectTotal: 0, subjectDue: 0, subjectBrushable: 0, subjectReviewedToday: 0, subjectConquered: 0,
     // 【UX 规范·错题列表】卡片原地展开（替代旧详情弹窗）：expandedQid=已展开的题，
     // revealedQid=已点开解析的题（展开后仍先回忆、再看解析，两段式不变）
     expandedQid: '', revealedQid: '', booting: true,
@@ -92,6 +95,9 @@ Page({
   refresh() {
     const s = store.getState()
     const etMap = ET_MAP
+    // 今日已刷（本机·当天）：答过的 qid 今天不再进重刷队列。答完题 next_review_at 会顺延，
+    // 但后台提交延迟期间本地快照未刷新时仍可能重复点重刷，故用本地记账做硬剔除。
+    const reviewedSet = store.getReviewedTodaySet()
     const allList = s.wrongbook.map(w => {
       const q = s.questions.find(x => x.id === w.questionId)
       if (!q) return null
@@ -100,6 +106,10 @@ Page({
       const et = normEt(w.errorType)
       const etClass = (et === 'knowledge' || et === 'method') ? 'r' : 'y'
       const conquered = w.status === 'conquered'
+      const dueNow = store.isDue(w) && !conquered
+      // 掌握状态统一三态：待重刷 / 复习中 / 已攻克（替代含义模糊的三颗星）
+      const masteryLabel = conquered ? '已攻克' : (dueNow ? '待重刷' : '复习中')
+      const masteryClass = conquered ? 'ok' : (dueNow ? 'todo' : 'ing')
       const vis = subjMeta(q.subject || '未分类')
       // 知识点名称完整保留（不在数据层截断，展示层按需换行），供分布与清单复用
       const tagNames = (q.tags || q.knowledge_tags || []).map(t => store.kName(t, q.subject))
@@ -113,13 +123,12 @@ Page({
         stabText: (Number(w.stability) > 0 && w.status !== 'conquered') ? (adviceByDays(w.stability) + ' · 记得越牢间隔越长') : '',
         stabShort: (Number(w.stability) > 0 && w.status !== 'conquered') ? adviceByDays(w.stability) : '',
         conquered, statusKey: conquered ? 'conquered' : 'active',
-        // 三阶星级（UX 规范 03）：☆☆☆ 待重刷 / ★☆☆~★★☆ 巩固中（按连对数）/ ✦✦✦ 已点亮（已攻克）
-        starGlyph: conquered ? '✦✦✦' : (w.continuousCorrect >= 2 ? '★★☆' : (w.continuousCorrect === 1 ? '★☆☆' : '☆☆☆')),
-        // P2：逐星拆分供展开时错峰绽放（仅已攻克的 ✦✦✦ 在 .open 下播 sgPop，见 wrong.wxss）
-        starsArr: (conquered ? '✦✦✦' : (w.continuousCorrect >= 2 ? '★★☆' : (w.continuousCorrect === 1 ? '★☆☆' : '☆☆☆'))).split(''),
-        starLabel: conquered ? '已点亮' : (w.continuousCorrect >= 1 ? '巩固中' : '待重刷'),
-        starCls: conquered ? 'lit' : (w.continuousCorrect >= 1 ? 'mid' : 'todo'),
-        due: store.isDue(w) && !conquered,
+        masteryLabel, masteryClass,
+        due: dueNow,
+        // 今日已刷（本机当天）：答过即算，重刷队列会剔除；未攻克仍保留原三态徽章展示
+        reviewedToday: reviewedSet.has(w.questionId),
+        // 复习中：未攻克 且 未到期（与卡片徽章 masteryLabel 同源，供筛选使用）
+        reviewing: !conquered && !dueNow,
         dueLabel: store.fmtDue(w),
         wrongCount: w.wrongCount, continuousCorrect: w.continuousCorrect,
         dots: [0, 1, 2].map(i => i < w.reviewStage),
@@ -142,15 +151,13 @@ Page({
       })
     // 错因候选：固定四类、去重互斥，不再从数据里动态拼出重复「知识性」
     const errorOptions = ET_OPTIONS.map(x => x.v)
-    // 状态分段收敛为三态：全部（首项承担）/ 待重刷 / 已攻克
-    const statusOptions = [{ key: 'due', label: '待重刷' }, { key: 'conquered', label: '已攻克' }]
+    // 状态筛选：全部（首项承担）/ 待重刷 / 复习中 / 已攻克，与卡片徽章三态完全对齐
+    const statusOptions = [{ key: 'due', label: '待重刷' }, { key: 'reviewing', label: '复习中' }, { key: 'conquered', label: '已攻克' }]
 
-    // 当前学科：保持已选（仍在候选内时）；否则默认未攻克错题最多的一科
+    // 当前学科：保持已选（仍在候选内时）；否则默认第一科（按用户学科顺序，稳定不跳）
     let subject = this.data.subject
     if (!subject || subjectOptions.indexOf(subject) < 0) {
-      const activeBySubj = {}
-      allList.forEach(x => { if (!x.conquered) activeBySubj[x.subject] = (activeBySubj[x.subject] || 0) + 1 })
-      subject = Object.keys(activeBySubj).sort((a, b) => activeBySubj[b] - activeBySubj[a])[0] || subjectOptions[0] || ''
+      subject = subjectOptions[0] || ''
     }
 
     // 【统一口径】所有统计从同一 allList 派生
@@ -164,6 +171,12 @@ Page({
       totalCount: allList.length,
       activeCount: allList.filter(x => !x.conquered).length,
       conqueredCount: allList.filter(x => x.conquered).length,
+      subjectTotal: allList.filter(x => x.subject === subject).length,
+      subjectDue: allList.filter(x => x.subject === subject && x.due).length,
+      // 今日可刷数：待重刷 且 今天没答过（卡片数字与重刷队列同源，避免数字对不上）
+      subjectBrushable: allList.filter(x => x.subject === subject && x.due && !x.reviewedToday).length,
+      subjectReviewedToday: allList.filter(x => x.subject === subject && x.reviewedToday && !x.conquered).length,
+      subjectConquered: allList.filter(x => x.subject === subject && x.conquered).length,
       subject
     }, () => {
       this._syncTabBar()
@@ -206,31 +219,42 @@ Page({
   },
 
   goReview() {
-    // 【统一口径】卡片可练数=当前筛选后待重刷题数(practiceDue)，与实际队列一致
-    const practice = (this.data.practiceDue != null && this.data.practiceDue >= 0)
-      ? this.data.practiceDue : this.data.dueInSubject
-    if (practice <= 0) {
-      wx.showToast({ title: '当前筛选下暂无待重刷题，试试清除筛选', icon: 'none' })
+    // 今日复习卡按「当前学科可重刷」口径：待重刷 且 今天没答过（每道题每天只刷一次，本机限制）
+    const subject = this.data.subject || ''
+    const qids = (this.data.allList || [])
+      .filter(x => x.subject === subject && x.due && !x.reviewedToday)
+      .map(x => x.qid)
+    if (!qids.length) {
+      wx.showToast({ title: this.data.subjectReviewedToday > 0 ? '今日待重刷题已刷完，明天再来' : '当前学科今日已无待重刷题', icon: 'none' })
       return
     }
-    // 把「当前筛选命中的待重刷 qid」传给复习页，云端只在这一批题里组卷
-    const qids = (this.data.list || []).filter(x => x.due).map(x => x.qid)
     try { getApp().globalData._reviewQids = qids } catch (e) {}
-    const subject = this.data.subject || ''
     wx.navigateTo({ url: '/pages/review/review' + (subject ? '?subject=' + encodeURIComponent(subject) : '') })
   },
 
   toggleDist() {
     this.setData({ distExpanded: !this.data.distExpanded }, () => this._applyDist())
   },
+  // 错题分析：标题栏点击展开/收起（默认折叠，展开时补一次雷达绘制）
+  toggleDistCollapse() {
+    const next = !this.data.distCollapsed
+    this.setData({ distCollapsed: next }, () => { if (!next) this._applyDist() })
+  },
   // 学科选择：分布与清单共用同一个值，点任意一处两处同步
   onSubjectPick(e) {
     const v = e.currentTarget.dataset.v || ''
     if (!v || v === this.data.subject) return
     this.setData({ subject: v, distExpanded: false, filterTag: '' }, () => {
-      // 【统一口径】待重刷数从同一 allList 派生；reviewDone/practiceDue 由 _localFilter 统一计算
-      const dueInSubject = (this.data.allList || []).filter(x => x.subject === v && x.due).length
-      this.setData({ dueInSubject })
+      // 学科统计与标题栏同步（单一数据源 allList）
+      const sub = (this.data.allList || []).filter(x => x.subject === v)
+      this.setData({
+        dueInSubject: sub.filter(x => x.due).length,
+        subjectTotal: sub.length,
+        subjectDue: sub.filter(x => x.due).length,
+        subjectBrushable: sub.filter(x => x.due && !x.reviewedToday).length,
+        subjectReviewedToday: sub.filter(x => x.reviewedToday && !x.conquered).length,
+        subjectConquered: sub.filter(x => x.conquered).length
+      })
       this._localFilter(); this._applyDist()
     })
   },
@@ -286,6 +310,7 @@ Page({
       if (d.subject && x.subject !== d.subject) return false
       if (d.filterError && x.errorType !== d.filterError) return false
       if (d.filterStatus === 'due' && !x.due) return false
+      if (d.filterStatus === 'reviewing' && !x.reviewing) return false
       if (d.filterStatus === 'conquered' && !x.conquered) return false
       if (d.filterTag && (x.tagNames || []).indexOf(d.filterTag) < 0) return false
       return true
@@ -400,7 +425,7 @@ Page({
     const etMap = ET_MAP
     const scopeText = (this.data.subject || '全部学科') +
       (this.data.filterError ? ' · ' + (etMap[this.data.filterError] || '') : '') +
-      (this.data.filterStatus === 'due' ? ' · 待重刷' : this.data.filterStatus === 'conquered' ? ' · 已攻克' : '')
+      (this.data.filterStatus === 'due' ? ' · 待重刷' : this.data.filterStatus === 'reviewing' ? ' · 复习中' : this.data.filterStatus === 'conquered' ? ' · 已攻克' : '')
     wx.showLoading({ title: '正在生成 PDF…', mask: true })
     try {
       const r = await pdfWriter.wrongBookToPdf(pairs, mode, {

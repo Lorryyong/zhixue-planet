@@ -1,59 +1,41 @@
 <view class="wrap {{themeClass}} page-in">
+  <!-- 2.1 标题 + 当前学科统计（单一口径，不做全库与学科混排） -->
   <view class="hdr">
     <view class="hi">错题本
-      <text class="small">共 {{totalCount}} 道 · 待重刷 {{dueCount}} 道 · 已攻克 {{conqueredCount}} 道</text>
+      <text class="small">{{subject}} · 共 {{subjectTotal}} 道 · 待重刷 {{subjectDue}} 道 · 已攻克 {{subjectConquered}} 道</text>
     </view>
   </view>
 
-  <!-- 科目栏：分布与清单共用同一个选择，全页只出现一次 -->
+  <!-- 2.2 学科切换：横向滚动、深蓝选中态 -->
   <scroll-view scroll-x class="rail" show-scrollbar="{{false}}">
     <view wx:for="{{subjectOptions}}" wx:key="*this" class="chip pressable-sm {{subject===item?'on':''}}" data-v="{{item}}" bindtap="onSubjectPick">{{item}}</view>
   </scroll-view>
 
-  <!-- 错题分布：口径明确标注、知识点完整展示、可点击筛选 -->
-  <view class="dist-card">
-    <view class="dc-head">
-      <text class="dc-t">错题分布</text>
-      <text class="dc-s">当前学科 · 未攻克 {{distTotal}} 道</text>
+  <!-- 2.3 今日复习卡片：页面唯一主视觉焦点，高度约 110~125px；数字=今天还能刷的（待重刷且今日未刷） -->
+  <view wx:if="{{subject}}" class="review-entry pressable-sm {{subjectBrushable===0?'review-done':''}}" bindtap="goReview">
+    <view class="re-main">
+      <view class="re-eyebrow">今日复习 · {{subject}}</view>
+      <view class="re-t">{{subjectBrushable===0 ? (subjectReviewedToday>0 ? '今日已刷完 ✓' : '今日已完成 ✓') : '开始重刷'}}</view>
+      <view class="re-s">{{subjectBrushable===0 ? (subjectReviewedToday>0 ? '今天已刷 ' + subjectReviewedToday + ' 道，每道每天限刷一次，明天再来' : '这一科今天没有待重刷题，明天再来巩固') : (subjectBrushable + ' 道可重刷' + (subjectReviewedToday>0 ? ' · 今日已刷 '+subjectReviewedToday+' 道' : '') + ' · 逐题作答并混入系统同类题')}}</view>
     </view>
-    <view class="dc-scope">{{subject}} · 按知识点统计未攻克错题（点知识点可筛选下方清单）</view>
-    <canvas wx:if="{{distHasRadar}}" canvas-id="distRadar" class="dist-radar"></canvas>
-    <view wx:if="{{distTotal}}" class="dist-rows">
-      <view wx:for="{{distBars}}" wx:key="name" class="dist-row pressable-sm {{filterTag===item.name?'dist-row-on':''}}" data-name="{{item.name}}" bindtap="onTagFilter">
-        <text class="dist-name">{{item.name}}</text>
-        <view class="dist-bar"><view class="dist-fill" style="width:{{item.count * 100 / distMax}}%"></view></view>
-        <text class="dist-cnt">{{item.count}} 题</text>
-      </view>
-      <view wx:if="{{distMore && !distExpanded}}" class="dist-more pressable-sm" bindtap="toggleDist">展开全部 {{distAxes.length}} 个知识点 ›</view>
-      <view wx:if="{{distExpanded && distMore}}" class="dist-more pressable-sm" bindtap="toggleDist">收起 ›</view>
-    </view>
-    <view wx:else class="hint">这一科暂无未攻克错题，太棒了</view>
+    <view class="re-go">{{subjectBrushable===0 ? '已完成' : '去重刷 ›'}}</view>
   </view>
 
-  <!-- 错题清单 -->
+  <!-- 2.4 我的错题 -->
   <view class="sec-row" id="sec-list">
-    <text class="sec-t2">错题清单<text class="sec-sub">{{subject ? ' · ' + subject : ''}}</text></text>
+    <text class="sec-t2">我的错题<text class="sec-sub">{{subject ? ' · ' + subject : ''}}</text></text>
     <text class="export-link pressable-sm" bindtap="printTip">导出错题册 ›</text>
   </view>
 
-  <!-- 主刷题入口：突出「开始重刷 · X题」，可练数随当前筛选动态更新 -->
-  <view wx:if="{{subject}}" class="review-entry pressable-sm {{(practiceDue===0 || reviewDone) ? 'review-done' : ''}}" bindtap="goReview">
-    <view class="re-main">
-      <view class="re-t">{{(practiceDue===0 || reviewDone) ? '当前筛选下无可练题' : '开始重刷'}}</view>
-      <view class="re-s">{{(practiceDue===0 || reviewDone) ? '换个科目或清除筛选再来' : subject + ' · ' + practiceDue + ' 道待重刷' + (hasFilter ? '（按当前筛选）' : '') + ' · 逐题作答并混入系统同类题'}}</view>
-    </view>
-    <view class="re-go">{{(practiceDue===0 || reviewDone) ? '已完成' : '重刷 ' + practiceDue + ' 题 ›'}}</view>
-  </view>
+  <!-- 第一层：状态筛选（胶囊标签，与错因行同款同宽） -->
+  <scroll-view scroll-x class="rail status-rail" show-scrollbar="{{false}}">
+    <view class="chip pressable-sm {{filterStatus===''?'on':''}}" data-v="" bindtap="onFilterStatus">全部</view>
+    <view wx:for="{{statusOptions}}" wx:key="key" class="chip pressable-sm {{filterStatus===item.key?'on':''}}" data-v="{{item.key}}" bindtap="onFilterStatus">{{item.label}}</view>
+  </scroll-view>
 
-  <!-- 状态分段（收敛为：全部 / 待重刷 / 已攻克） -->
-  <view class="seg">
-    <view class="seg-i pressable-sm {{filterStatus===''?'on':''}}" data-v="" bindtap="onFilterStatus">全部</view>
-    <view wx:for="{{statusOptions}}" wx:key="key" class="seg-i pressable-sm {{filterStatus===item.key?'on':''}}" data-v="{{item.key}}" bindtap="onFilterStatus">{{item.label}}</view>
-  </view>
-
-  <!-- 错因筛选：四类互斥、无重复 -->
+  <!-- 第二层：错因筛选（横向滚动标签） -->
   <scroll-view scroll-x class="rail err-rail" show-scrollbar="{{false}}">
-    <view class="chip pressable-sm {{filterError===''?'on':''}}" data-v="" bindtap="onFilterError">全部错因</view>
+    <view class="chip pressable-sm {{filterError===''?'on':''}}" data-v="" bindtap="onFilterError">全部</view>
     <view wx:for="{{errorChips}}" wx:key="key" class="chip pressable-sm {{filterError===item.key?'on':''}}" data-v="{{item.key}}" bindtap="onFilterError">{{item.label}}</view>
   </scroll-view>
 
@@ -72,23 +54,23 @@
 
   <view class="list-card" wx:if="{{!booting}}">
     <view wx:for="{{list}}" wx:key="qid" class="wrong-item li-in {{expandedQid===item.qid?'open':''}}" style="animation-delay:{{index < 8 ? index * 40 : 280}}ms">
-      <!-- 卡片头（规范手账卡）：学科图标 + 题干/知识点/错因 + 三阶星级，点头部原地展开 -->
+      <!-- 轻量卡片头：左题型图标 / 中题干(≤3行)+题型+知识点 / 右掌握状态；点头部原地展开 -->
       <view class="wi-head pressable-sm" bindtap="toggleExpand" data-qid="{{item.qid}}">
         <view class="wi-ic" style="background:{{item.iconBg}}"><image wx:if="{{item.img}}" class="ic-img" src="{{item.img}}" mode="aspectFit"></image><text wx:else>{{item.icon}}</text></view>
         <view class="wi-main">
           <view class="wi-stem">{{item.stem}}</view>
-          <view wx:if="{{item.tagNames.length}}" class="wi-tags">
+          <view class="wi-badges">
+            <text class="wi-qtype">{{item.qTypeLabel}}</text>
             <text wx:for="{{item.tagNames}}" wx:for-item="t" wx:key="*this" class="wi-tag">{{t}}</text>
+            <text wx:if="{{item.reviewedToday}}" class="wi-reviewed">今日已刷</text>
           </view>
           <view class="wi-meta">
             <text class="et-dot" style="background:{{item.etColor}}"></text>
             <text>{{item.errorLabel}} · 错 {{item.wrongCount}} 次 · 连对 {{item.continuousCorrect}}</text>
-            <text class="dots"><text wx:for="{{item.dots}}" wx:for-item="d" wx:key="*this" class="dot {{d ? 'done' : ''}}"></text></text>
           </view>
         </view>
         <view class="wi-side">
-          <text class="wi-star {{item.starCls}}"><text wx:for="{{item.starsArr}}" wx:for-item="sg" wx:key="*this" class="sg">{{sg}}</text> {{item.starLabel}}</text>
-          <text wx:if="{{!item.conquered}}" class="wi-due">{{item.due ? '待重刷' : item.dueLabel}}</text>
+          <text class="mastery {{item.masteryClass}}">{{item.masteryLabel}}</text>
           <text class="wi-chev">›</text>
         </view>
       </view>
@@ -130,5 +112,30 @@
       </view>
     </view>
     <view wx:if="{{!list.length}}" class="hint">暂无错题{{hasFilter ? '（试试清除筛选）' : ''}}</view>
+  </view>
+
+  <!-- 2.6 错题分析：移到列表下方，默认折叠，点标题展开（保留雷达与知识点筛选） -->
+  <view class="dist-card">
+    <view class="dc-head pressable-sm" bindtap="toggleDistCollapse">
+      <text class="dc-t">错题分析</text>
+      <view class="dc-head-r">
+        <text class="dc-s">知识点分布 · 未攻克 {{distTotal}} 道</text>
+        <text class="dc-chev {{distCollapsed?'':'up'}}">⌄</text>
+      </view>
+    </view>
+    <view class="dc-body" hidden="{{distCollapsed}}">
+      <view class="dc-scope">{{subject}} · 按知识点统计未攻克错题（点知识点可筛选上方清单）</view>
+      <canvas wx:if="{{distHasRadar}}" canvas-id="distRadar" class="dist-radar"></canvas>
+      <view wx:if="{{distTotal}}" class="dist-rows">
+        <view wx:for="{{distBars}}" wx:key="name" class="dist-row pressable-sm {{filterTag===item.name?'dist-row-on':''}}" data-name="{{item.name}}" bindtap="onTagFilter">
+          <text class="dist-name">{{item.name}}</text>
+          <view class="dist-bar"><view class="dist-fill" style="width:{{item.count * 100 / distMax}}%"></view></view>
+          <text class="dist-cnt">{{item.count}} 题</text>
+        </view>
+        <view wx:if="{{distMore && !distExpanded}}" class="dist-more pressable-sm" bindtap="toggleDist">展开全部 {{distAxes.length}} 个知识点 ›</view>
+        <view wx:if="{{distExpanded && distMore}}" class="dist-more pressable-sm" bindtap="toggleDist">收起 ›</view>
+      </view>
+      <view wx:else class="hint">这一科暂无未攻克错题，太棒了</view>
+    </view>
   </view>
 </view>

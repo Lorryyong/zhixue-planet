@@ -1,88 +1,69 @@
-/* 错题本 · 现代风 v2：科目栏全页一处、分布 Top5 折叠、清单分段控件、卡片原地展开（UX 规范错题列表示例） */
-.rail{white-space:nowrap;margin-bottom:20rpx}
-.chip{display:inline-block;padding:13rpx 28rpx;border-radius:999rpx;background:var(--card);border:2rpx solid var(--line);color:var(--ink);font-size:25rpx;font-weight:600;margin-right:12rpx}
-.chip.on{background:var(--brand);color:#fff}
-.err-rail{margin:18rpx 0 10rpx}
-/* 筛选结果条：统一口径的题数展示 */
-.filter-summary{display:flex;align-items:center;justify-content:space-between;font-size:23rpx;color:var(--muted);padding:4rpx 4rpx 16rpx}
-.filter-clear{color:var(--brand);font-weight:600}
+/* 错题本 · UI/UX 优化：今日复习卡为唯一焦点 / 两层筛选 / 轻量列表 / 分析默认折叠 */
+.wrap{padding-left:32rpx;padding-right:32rpx}
+.hi .small{font-size:24rpx}
 
-/* 分布卡 */
-.dist-card{background:var(--card);border:2rpx solid var(--line);border-radius:24rpx;box-shadow:0 4rpx 16rpx rgba(30,41,59,.04);padding:26rpx 28rpx;margin-bottom:34rpx;display:flex;flex-direction:column;align-items:center}
-.dc-head{align-self:stretch;display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6rpx}
-.dc-t{font-size:30rpx;font-weight:800;color:var(--ink)}
-.dc-s{font-size:23rpx;color:var(--muted)}
-.dc-scope{align-self:stretch;font-size:22rpx;color:var(--faint);line-height:1.5;margin:2rpx 0 4rpx}
-.dist-radar{width:300px;height:290px}
-.dist-rows{align-self:stretch;margin-top:10rpx}
-.dist-row{display:flex;align-items:center;gap:14rpx;padding:10rpx 8rpx;border-radius:12rpx}
-.dist-row-on{background:var(--cream)}
-/* 知识点名称完整显示：允许换行，不再强行单行省略号 */
-.dist-name{width:210rpx;font-size:24rpx;color:var(--ink);line-height:1.35;white-space:normal;word-break:break-all}
-.dist-bar{flex:1;height:14rpx;background: var(--soft);border-radius:99rpx;overflow:hidden}
-.dist-fill{height:100%;background:linear-gradient(90deg,var(--gold-lt),var(--gold));border-radius:99rpx}
-.dist-cnt{font-size:23rpx;color:var(--muted);width:72rpx;text-align:right;flex-shrink:0}
-.dist-more{text-align:center;font-size:24rpx;color:var(--brand);padding:14rpx 0 4rpx}
-.hint{font-size:24rpx;color:var(--muted);text-align:center;padding:30rpx 0;line-height:1.6}
+/* 学科切换 / 错因滚动标签：约 44px 高 */
+.rail{white-space:nowrap;margin-bottom:18rpx}
+.chip{display:inline-block;padding:22rpx 30rpx;border-radius:999rpx;background:var(--card);border:2rpx solid var(--line);color:var(--ink);font-size:25rpx;font-weight:600;margin-right:14rpx;line-height:1.25}
+.chip.on{background:#202D42;color:#fff;border-color:#202D42}
+.status-rail{margin:4rpx 0 0}
+.err-rail{margin:18rpx 0 12rpx}
 
-/* 清单头与控件 */
-.sec-row{display:flex;align-items:baseline;justify-content:space-between;margin:2rpx 0 18rpx}
-.sec-t2{font-size:31rpx;font-weight:800;color:var(--ink)}
+/* 今日复习卡：页面唯一主视觉焦点 */
+.review-entry{display:flex;align-items:center;gap:20rpx;background:linear-gradient(120deg,#202D42,#2D3D54);border-radius:20rpx;padding:30rpx 30rpx;margin:4rpx 0 30rpx;box-shadow:0 8rpx 20rpx rgba(32,45,66,.16);min-height:224rpx;box-sizing:border-box}
+.re-main{flex:1;min-width:0}
+.re-eyebrow{font-size:22rpx;color:rgba(255,255,255,.72);letter-spacing:2rpx}
+.re-t{font-size:36rpx;font-weight:800;color:#fff;margin-top:8rpx}
+.re-s{font-size:23rpx;color:rgba(255,255,255,.82);margin-top:8rpx;line-height:1.5}
+.re-go{font-size:26rpx;font-weight:700;color:#fff;background:rgba(245,166,35,.92);border-radius:999rpx;padding:16rpx 24rpx;flex-shrink:0}
+.review-done{background:linear-gradient(120deg,#C9C0AC,#DDD6C7);box-shadow:none}
+.review-done .re-go{background:rgba(255,255,255,.32)}
+
+/* 模块标题 */
+.sec-row{display:flex;align-items:baseline;justify-content:space-between;margin:2rpx 0 16rpx}
+.sec-t2{font-size:32rpx;font-weight:800;color:var(--ink)}
 .sec-sub{font-size:23rpx;font-weight:500;color:var(--muted)}
-.export-link{font-size:25rpx;color:var(--brand);font-weight:600}
-.list-review{margin-top:-4rpx;margin-bottom:22rpx}
-.seg{display:flex;background: var(--soft);border-radius:999rpx;padding:6rpx}
-.seg-i{flex:1;text-align:center;font-size:25rpx;font-weight:600;color:var(--muted);padding:13rpx 0;border-radius:999rpx}
-.seg-i.on{background:var(--card);color:var(--ink);font-weight:800;box-shadow:0 4rpx 14rpx rgba(30,41,59,.08)}
+.export-link{font-size:24rpx;color:var(--gold-deep);font-weight:600}
+.filter-summary{display:flex;align-items:center;justify-content:space-between;font-size:24rpx;color:var(--muted);padding:4rpx 4rpx 16rpx}
+.filter-clear{color:var(--gold-deep);font-weight:600}
 
-/* 清单 */
-.list-card{background:var(--card);border:2rpx solid var(--line);border-radius:24rpx;box-shadow:0 4rpx 16rpx rgba(30,41,59,.04);padding:6rpx 28rpx}
-.wrong-item{border-bottom:2rpx solid var(--line)}
-.wrong-item:last-child{border-bottom:none}
+/* 两段筛选：状态三档等宽 + 错因滚动 */
+
+/* 轻量错题列表：分割线式卡片，无厚重阴影 */
+.list-card{background:transparent;padding:0}
+.wrong-item{background:var(--card);border:2rpx solid var(--line);border-radius:20rpx;padding:0 24rpx;margin-bottom:16rpx}
 .wi-head{display:flex;gap:18rpx;align-items:flex-start;padding:24rpx 0}
 .wrong-item.open .wi-head{padding-bottom:14rpx}
-.wi-ic{width:72rpx;height:72rpx;border-radius:22rpx;display:flex;align-items:center;justify-content:center;font-size:34rpx;flex-shrink:0}
+.wi-ic{width:68rpx;height:68rpx;border-radius:18rpx;display:flex;align-items:center;justify-content:center;font-size:32rpx;flex-shrink:0}
 .wi-main{flex:1;min-width:0}
-/* 题干行高充足、公式可读 */
-.wi-stem{font-size:27rpx;font-weight:600;color:var(--ink);line-height:1.65;white-space:normal;word-break:break-word}
-/* 卡片知识点标签 */
-.wi-tags{display:flex;flex-wrap:wrap;gap:8rpx;margin-top:8rpx}
-.wi-tag{font-size:21rpx;color:var(--gold-tx);background:var(--cream);border-radius:8rpx;padding:3rpx 12rpx}
-.wi-meta{display:flex;align-items:center;gap:8rpx;font-size:22rpx;color:var(--muted);margin-top:10rpx;flex-wrap:wrap}
+.wi-stem{font-size:32rpx;font-weight:600;color:var(--ink);line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.wi-badges{display:flex;flex-wrap:wrap;gap:8rpx;margin-top:10rpx}
+.wi-qtype{font-size:22rpx;color:var(--gold-tx);background:var(--cream);border-radius:8rpx;padding:4rpx 12rpx}
+.wi-tag{font-size:22rpx;color:var(--muted);background:var(--soft);border-radius:8rpx;padding:4rpx 12rpx}
+.wi-reviewed{font-size:22rpx;color:#8A6D2F;background:#F7E9C6;border-radius:8rpx;padding:4rpx 12rpx;font-weight:700}
+.theme-dark .wi-reviewed{color:#F7D98F;background:rgba(247,217,143,.16)}
+.wi-meta{display:flex;align-items:center;gap:8rpx;font-size:24rpx;color:var(--muted);margin-top:10rpx;flex-wrap:wrap}
 .et-dot{width:12rpx;height:12rpx;border-radius:50%;flex-shrink:0}
-.wi-meta .dots{display:inline-flex;gap:6rpx;margin-left:6rpx}
-.wi-meta .dot{width:14rpx;height:14rpx;border-radius:50%;background:#E7DFCE}
-.wi-meta .dot.done{background:var(--gold)}
 .wi-side{display:flex;flex-direction:column;align-items:flex-end;gap:14rpx;flex-shrink:0}
-.wi-star{font-size:22rpx;font-weight:700;white-space:nowrap;margin-top:4rpx}
-.wi-star.lit{color:var(--em-tx)}
-.wi-star.mid{color:var(--gold-deep)}
-.wi-star.todo{color:var(--tc-tx)}
-.wi-due{font-size:21rpx;color:var(--faint);white-space:nowrap}
-/* P1-4：展开箭头改为旋转（› 展开时转 90° 朝下），240ms 过渡，不再靠换字形跳变 */
+.mastery{font-size:22rpx;font-weight:700;padding:6rpx 14rpx;border-radius:999rpx;white-space:nowrap}
+.mastery.todo{color:var(--tc-tx);background:var(--tc-soft)}
+.mastery.ing{color:var(--gold-tx);background:var(--cream)}
+.mastery.ok{color:var(--em-tx);background:var(--em-soft)}
 .wi-chev{font-size:32rpx;line-height:1;color:var(--faint);font-weight:700;transition:transform 240ms cubic-bezier(0.22,0.61,0.36,1)}
 .wrong-item.open .wi-chev{transform:rotate(90deg)}
 
-/* ===== 原地展开区 · UX 规范错题列表示例 =====
-   虚线分隔展开：选项 → （已攻克）核心结论 → 先回忆引导 → 答案/解析 → 错因/练同类 */
-/* P1-4：展开区入场按令牌收口 240ms / 位移 -8rpx（原 .28s/-12rpx）；「看解析」第二段揭示同步同款 */
+/* 原地展开区：先回忆 → 看解析 → 改错因 / 练同类 */
 .wi-detail{border-top:2rpx dashed var(--line);padding-top:18rpx;padding-bottom:26rpx;animation:revealIn 240ms cubic-bezier(0.22,0.61,0.36,1)}
 .d-reveal{animation:revealIn 240ms cubic-bezier(0.22,0.61,0.36,1)}
 @keyframes revealIn{from{opacity:0;transform:translateY(-8rpx)}to{opacity:1;transform:none}}
-
-/* 展开区头部元信息：学科·题型 + 知识点标签 */
 .d-meta{display:flex;align-items:center;flex-wrap:wrap;gap:14rpx}
 .d-sub{font-size:24rpx;font-weight:600;color:var(--muted)}
 .d-tags{display:flex;flex-wrap:wrap;gap:10rpx}
 .ktag{font-size:21rpx;background:var(--cream);color:var(--gold-tx);border-radius:8rpx;padding:5rpx 14rpx;font-weight:600}
-/* 来源：弱化为浅色小字，最多两行省略 */
 .d-origin{font-size:19rpx;color:var(--faint);line-height:1.55;margin-top:10rpx;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .d-opts{margin-top:14rpx;font-size:26rpx;color:#64748B;line-height:1.9}
-/* 已攻克核心结论条（规范示例·物理卡） */
 .d-core{background:var(--em-soft);color:var(--em-tx);border-radius:12rpx;padding:14rpx 18rpx;font-size:25rpx;font-weight:600;line-height:1.6;margin-top:16rpx}
-
-/* 看解析引导：实心主按钮观感，展开后变为浅色「收起解析」 */
-.d-hint{margin-top:22rpx;text-align:center;font-size:27rpx;font-weight:700;color:#FFF8EA;background:var(--brand);border-radius:18rpx;padding:24rpx 20rpx;box-shadow:0 8rpx 22rpx rgba(30,41,59,.18)}
+.d-hint{margin-top:22rpx;text-align:center;font-size:27rpx;font-weight:700;color:#FFF8EA;background:#202D42;border-radius:18rpx;padding:24rpx 20rpx;box-shadow:0 8rpx 22rpx rgba(32,45,66,.18)}
 .d-hint.on{background:var(--cream);color:var(--gold-tx);box-shadow:none}
 .d-reveal{margin-top:20rpx}
 .d-answer{background:var(--em-soft);border-radius:16rpx;padding:18rpx 20rpx;font-size:27rpx;font-weight:700;color:var(--em-tx);line-height:1.65}
@@ -90,38 +71,41 @@
 .d-analysis{background:#FFFBEB;border:2rpx solid #FDE68A;border-radius:16rpx;padding:20rpx;margin-top:14rpx}
 .d-analysis-t{font-size:25rpx;font-weight:800;color:var(--gold-tx);margin-bottom:8rpx}
 .d-analysis-c{font-size:26rpx;color:var(--ink);line-height:1.75}
-
-/* 错因：紧凑辅助选择条 */
 .d-errbar{display:flex;align-items:center;flex-wrap:wrap;gap:12rpx;margin-top:28rpx}
 .d-errbar-t{font-size:21rpx;color:var(--faint);flex-shrink:0}
 .d-errtype-chips{display:flex;flex-wrap:wrap;gap:10rpx}
 .etchip{font-size:21rpx;font-weight:600;color:var(--muted);background:var(--soft);border-radius:999rpx;padding:9rpx 20rpx}
-.etchip.on{background:var(--brand);color:#fff}
-/* 掌握状态：一行浅色说明 */
+.etchip.on{background:#202D42;color:#fff}
 .d-stat{font-size:21rpx;color:var(--faint);margin-top:16rpx;text-align:center}
-
-/* 扁平图标 */
 .wi-ic .ic-img{width:38rpx;height:38rpx}
-
-/* 快速复习入口 */
-.review-entry{display:flex;align-items:center;gap:20rpx;background:linear-gradient(90deg,#1E293B,#2D3D54);border-radius:24rpx;padding:28rpx 30rpx;margin-bottom:24rpx;box-shadow:0 10rpx 24rpx rgba(30,41,59,.25)}
-/* 展开区唯一行动：练同类题（文案已精简，一行显示） */
 .dlg-btn.similar{background:var(--cream);color:var(--gold-tx);margin-top:24rpx;width:100%;white-space:nowrap;font-size:27rpx;padding:26rpx 12rpx;letter-spacing:0}
-.re-main{flex:1;min-width:0}
-.re-t{font-size:31rpx;font-weight:800;color:#fff}
-.re-s{font-size:23rpx;color:rgba(255,255,255,.82);margin-top:6rpx}
-.re-go{font-size:27rpx;font-weight:700;color:#fff;background:rgba(255,255,255,.2);border-radius:999rpx;padding:12rpx 24rpx;flex-shrink:0}
-.review-done{background:linear-gradient(90deg,#C9C0AC,#DDD6C7);box-shadow:none}
-.review-done .re-go{background:rgba(255,255,255,.28)}
 
-/* 深色皮肤：解析框换深金底（与首页深色口径一致） */
+/* 错题分析（列表下方，默认折叠） */
+.dist-card{background:var(--card);border:2rpx solid var(--line);border-radius:20rpx;padding:24rpx 26rpx;margin:24rpx 0 8rpx;display:flex;flex-direction:column;align-items:center}
+.dc-head{align-self:stretch;display:flex;align-items:center;justify-content:space-between}
+.dc-head-r{display:flex;align-items:center;gap:10rpx}
+.dc-t{font-size:30rpx;font-weight:800;color:var(--ink)}
+.dc-s{font-size:23rpx;color:var(--muted)}
+.dc-chev{font-size:28rpx;color:var(--muted);line-height:1;transition:transform .22s ease}
+.dc-chev.up{transform:rotate(180deg)}
+.dc-scope{align-self:stretch;font-size:22rpx;color:var(--faint);line-height:1.5;margin:14rpx 0 4rpx}
+.dist-radar{width:300px;height:290px}
+.dist-rows{align-self:stretch;margin-top:10rpx}
+.dist-row{display:flex;align-items:center;gap:14rpx;padding:10rpx 8rpx;border-radius:12rpx}
+.dist-row-on{background:var(--cream)}
+.dist-name{width:210rpx;font-size:24rpx;color:var(--ink);line-height:1.35;white-space:normal;word-break:break-all}
+.dist-bar{flex:1;height:14rpx;background:var(--soft);border-radius:99rpx;overflow:hidden}
+.dist-fill{height:100%;background:linear-gradient(90deg,var(--gold-lt),var(--gold));border-radius:99rpx}
+.dist-cnt{font-size:23rpx;color:var(--muted);width:72rpx;text-align:right;flex-shrink:0}
+.dist-more{text-align:center;font-size:24rpx;color:var(--gold-deep);padding:14rpx 0 4rpx}
+.hint{font-size:24rpx;color:var(--muted);text-align:center;padding:30rpx 0;line-height:1.6}
+
+/* 深色皮肤：选中态与焦点卡换成金色调 */
+.theme-dark .chip.on,.theme-dark .etchip.on{background:#F7D98F;color:#17150f;border-color:#F7D98F}
+.theme-dark .review-entry{background:linear-gradient(120deg,#3a2d12,#5a4620);box-shadow:0 8rpx 20rpx rgba(0,0,0,.4)}
+.theme-dark .re-t,.theme-dark .re-eyebrow,.theme-dark .re-s{color:#F7D98F}
+.theme-dark .d-hint{background:#F7D98F;color:#17150f}
 .theme-dark .d-analysis{background:#2b2410;border-color:#5a4620}
 
-/* P1-7 错题骨架行 */
-.skel-wrong{height:132rpx;border-radius:24rpx;margin-bottom:18rpx}
-
-/* P2：已攻克三星在卡片展开时逐星错峰绽放（0/90/180ms，单星 500ms 弹簧） */
-.wrong-item.open .wi-star.lit .sg{display:inline-block;animation:sgPop 500ms cubic-bezier(0.34,1.56,0.64,1) both}
-.wrong-item.open .wi-star.lit .sg:nth-child(2){animation-delay:90ms}
-.wrong-item.open .wi-star.lit .sg:nth-child(3){animation-delay:180ms}
-@keyframes sgPop{0%{opacity:0;transform:scale(0.3)}55%{opacity:1;transform:scale(1.4)}100%{opacity:1;transform:scale(1)}}
+/* 冷启动骨架 */
+.skel-wrong{height:132rpx;border-radius:20rpx;margin-bottom:16rpx}

@@ -143,6 +143,16 @@ exports.main = async (event) => {
   const wantSubject = p.subject && p.subject !== '综合' ? String(p.subject).slice(0, 20) : ''
   const taskSubject = wantSubject || '综合' // 本任务归属科目（'综合'=混科）
 
+  // 【今日已刷去重】本机今日已答过的题 qid（本地记账 zx_reviewed_map_v2）。
+  // 组卷时从错题队列与新题池一并排除，避免错题本刷过的题又在首页打卡重复出现。
+  // 前端传来的值只做保守解析：限制数量、只要字符串/数字，避免异常入参。
+  const reviewedQids = new Set()
+  if (Array.isArray(p.reviewedQids)) {
+    p.reviewedQids.slice(0, 500).forEach(function (q) {
+      if (typeof q === 'string' || typeof q === 'number') reviewedQids.add(String(q))
+    })
+  }
+
   // ===== 试卷列表（来源聚合）：聚合结果带缓存，避免每次打开试卷页都全量扫题目+答题记录 =====
   // 缓存存 zx_users.sources_cache（{at, sources, filterOptions}），30 分钟兜底过期；
   // 题目导入/确认/删除/启停（recognize 各动作）与完成打卡（submitAnswer）会主动清缓存。
@@ -555,11 +565,17 @@ exports.main = async (event) => {
       if (settingsMatch && comp0.seenRatio != null && Number(comp0.seenRatio) !== seenRatio) settingsMatch = false
       // 个性化开关也进指纹：开关变化后旧任务不复用（老任务无此字段时不拦，避免无谓重组）
       if (settingsMatch && comp0.personalized != null && !!comp0.personalized !== personalized) settingsMatch = false
-      if (stillEnabled && settingsMatch && oldIds.length >= DAILY_GOAL) {
+      // 【今日已刷去重】任务尚未开始(done_count=0)却含今日已答过的题 → 作废重卷，
+      // 避免错题本刷过的题又在首页打卡重复出现。已开始/已完成的任务保持复用，绝不打断用户进度。
+      let reviewedConflict = false
+      if (Number(t0.done_count || 0) === 0 && reviewedQids.size) {
+        reviewedConflict = oldIds.some(function (id) { return reviewedQids.has(String(id)) })
+      }
+      if (stillEnabled && settingsMatch && !reviewedConflict && oldIds.length >= DAILY_GOAL) {
         const questions = await hydrateQuestions(db, t0)
         if (questions.length >= DAILY_GOAL) return respond(event, { code: 0, task: t0, questions, subject: taskSubject })
       }
-      // 未完成且题数不足，或题目已被停用 → 下面重新组卷并 update 覆盖
+      // 未完成且题数不足，或题目已被停用/含今日已刷题 → 下面重新组卷并 update 覆盖
       existingTask = t0
     }
 
@@ -584,6 +600,8 @@ exports.main = async (event) => {
     const wrongs = wrongAllRows
       .filter(function (w) { return poolIds.has(w.question_id) })
       .filter(function (w) { return !w.next_review_at || new Date(w.next_review_at).getTime() <= nowMs })
+      // 【今日已刷去重】今天已答过的错题不再进首页打卡队列（错题本/首页/同类统一记账）
+      .filter(function (w) { return !reviewedQids.has(String(w.question_id)) })
       .sort(function (a, b) { return String(a.next_review_at || '').localeCompare(String(b.next_review_at || '')) })
       .slice(0, WRONG_CAP)
     const wrongQids = wrongs.map(function (w) { return w.question_id })
@@ -661,11 +679,15 @@ exports.main = async (event) => {
         .sort(function (a, b) { return (a.s - b.s) || (a.at - b.at) })
         .map(function (x) { return x.q })
     }
+    // 【今日已刷去重】strictExclude=false 为兜底降级：题源不足时允许已刷题回炉，避免「暂无可用题目」
+    let strictExclude = true
     const pickFrom = function (list, maxAdd, respectTagCap) {
       let added = 0
       for (const q of list) {
         if (picked.length >= DAILY_GOAL || added >= maxAdd) break
         if (seen.has(q.id) || seenStems.has(stemKey(q)) || isWrongCopy(q)) continue
+        // 【今日已刷去重】今日已答过的题不再以任何身份（新题/巩固题）进入当天任务
+        if (strictExclude && reviewedQids.has(String(q.id))) continue
         const tags = parseArr(q.knowledge_tags)
         if (respectTagCap && tags.length && tags.every(function (t) { return (tagCount[t] || 0) >= TAG_CAP })) continue
         picked.push(q); seen.add(q.id); seenStems.add(stemKey(q))
@@ -683,6 +705,22 @@ exports.main = async (event) => {
     // 第三轮：仍不足则放宽知识点上限补足；错题隔离不放宽（宁可题数不足）
     pickFrom(freshRanked, Infinity, false)
     pickFrom(seenRanked, Infinity, false)
+
+    // 【今日已刷去重兜底】严格排除后一道题都选不出（如该科题目少、今天已全刷过），
+    // 取消「今日已刷」限制再组一次，保证用户有题可练；题目总数不足仍照常走下方报错。
+    let allReviewedFallback = false
+    if (!picked.length && reviewedQids.size) {
+      strictExclude = false
+      picked.length = 0; seen.clear(); seenStems.clear()
+      for (const k in tagCount) delete tagCount[k]
+      pickFrom(freshRanked, FRESH_TARGET, true)
+      pickFrom(seenRanked, SEEN_CAP, true)
+      pickFrom(freshRanked, Infinity, true)
+      pickFrom(seenRanked, Infinity, true)
+      pickFrom(freshRanked, Infinity, false)
+      pickFrom(seenRanked, Infinity, false)
+      allReviewedFallback = picked.length > 0
+    }
 
     if (!picked.length) {
       const enabledTotal = allConfirmed.filter(function (q) { return q.enabled !== false }).length
@@ -712,7 +750,8 @@ exports.main = async (event) => {
       goal: DAILY_GOAL, ratio: wrongRatio, seenRatio: seenRatio, personalized: personalized, subject: taskSubject,
       actual: ids.length, wrongDue: wrongQids.length, confirmedTotal: allConfirmed.length,
       enabledSubjectTotal: pool.length, rebuilt: !!existingTask, generatedAt: new Date().toISOString(),
-      isMakeup: isMakeup, makeupDate: makeupDate
+      isMakeup: isMakeup, makeupDate: makeupDate,
+      allReviewedFallback: allReviewedFallback, reviewedSkipped: reviewedQids.size
     }
     const taskPayload = {
       subject: taskSubject,

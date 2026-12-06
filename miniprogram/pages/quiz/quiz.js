@@ -49,8 +49,23 @@ Page({
     const subject = cloudStore.getPreferredSubject()
     // 复用任务前必须科目一致；补签模式按补签日期匹配，避免与普通当天任务串用
     if (s0.dailyTask && s0.dailyTask.date === taskDate && (s0.dailyTask.subject || '综合') === subject && (!!s0.dailyTask.isMakeup === !!md)) {
-      this.setData({ cloudMode: !!s0.dailyTask.cloudId, subject })
-      return
+      // 【今日已刷去重】若这份任务是「刷题前」生成的旧任务、且含今天已答过的题，必须重卷：
+      // 用户先在错题本刷了题再进首页打卡，旧 questionIds 里那道错题已刷过，直接用会重复刷。
+      // 仅在「未开始」(idx=0 且无作答记录)时重卷，进行中/已完成的任务一律保留，绝不打断进度。
+      const t = s0.dailyTask
+      const notStarted = (t.idx || 0) === 0 && !(t.results && t.results.length)
+      let hasReviewed = false
+      if (notStarted) {
+        try {
+          const reviewed = store.getReviewedTodaySet()
+          hasReviewed = (t.questionIds || []).some(id => reviewed.has(String(id)))
+        } catch (e) {}
+      }
+      if (!hasReviewed) {
+        this.setData({ cloudMode: !!t.cloudId, subject })
+        return
+      }
+      // 落到下方走云端重卷（composeTask 已在云端排除今日已刷题）
     }
     if (cloud.isCloudReady()) {
       try {
@@ -81,6 +96,10 @@ Page({
       return
     }
     const idx = t.idx || 0
+    // 【v1.9.73 修复】重入已完成的任务（如后台提交漏写标记后再次进入）时兜底补记 ✓，
+    // 保证首页不会因历史遗留漏标记而仍显示「开始打卡」。markTaskDone 只增不删且按任务
+    // 自身日期记账，补签旧任务也不会污染当天标记。
+    if (t.status === 'done') cloudStore.markTaskDone(t)
     // 任务已完成时：若当前题（最后一题）刚提交完、结果还没展示，先展示该题对错与解析，
     // 用户点「完成打卡 →」才进结束页；没有待展示结果时（如下次重新进入）才直接显示结束页。
     // 云端模式下最后一题提交后 taskProgress.finished 会立刻把本地状态置 done，
@@ -496,6 +515,9 @@ Page({
       const t = s.dailyTask
       if (!t) { this._finishing = false; return }
       store.finishTask(s)
+      // 【v1.9.73 修复】无论后台落账成功/失败/命中幂等，用户走到完成页即视为本科目今日已打卡。
+      // 无条件写 zx_done_map 标记，避免首页仍显示「开始打卡」、可重复打卡。
+      cloudStore.markTaskDone(t)
       track.event('task_finish', { count: t.questionIds.length, subject: t.subject || '综合', fromCloud: this.data.cloudMode })
       this.setData({ done: true, last: s.lastQuiz, shownEnergy: 0 })
       this._animateEnergy(s.lastQuiz && s.lastQuiz.energy)

@@ -60,6 +60,17 @@ function applySystem() {
       backgroundColor: dark ? '#141210' : '#1E293B'
     })
   } catch (e) {}
+  // 自定义 tabBar（custom:true）不吃 wx.setTabBarStyle，主题 class 必须写到组件实例上。
+  // 所有 tab 页 onShow 都调本函数，统一在这里同步，避免只靠 me 页 toggleSkin 单点同步
+  // （从其它页切主题、或切 tab 后 tabbar 仍停留浅色的问题）。
+  try {
+    const pages = getCurrentPages()
+    const cur = pages && pages[pages.length - 1]
+    if (cur && typeof cur.getTabBar === 'function') {
+      const tb = cur.getTabBar()
+      if (tb) tb.setData({ themeClass: rootClass() })
+    }
+  } catch (e) {}
 }
 
 module.exports = { get, set, toggle, isDark, rootClass, applySystem, isReducedMotion }
