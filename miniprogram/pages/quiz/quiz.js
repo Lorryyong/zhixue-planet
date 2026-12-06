@@ -49,8 +49,23 @@ Page({
     const subject = cloudStore.getPreferredSubject()
     // 复用任务前必须科目一致；补签模式按补签日期匹配，避免与普通当天任务串用
     if (s0.dailyTask && s0.dailyTask.date === taskDate && (s0.dailyTask.subject || '综合') === subject && (!!s0.dailyTask.isMakeup === !!md)) {
-      this.setData({ cloudMode: !!s0.dailyTask.cloudId, subject })
-      return
+      // 【今日已刷去重】若这份任务是「刷题前」生成的旧任务、且含今天已答过的题，必须重卷：
+      // 用户先在错题本刷了题再进首页打卡，旧 questionIds 里那道错题已刷过，直接用会重复刷。
+      // 仅在「未开始」(idx=0 且无作答记录)时重卷，进行中/已完成的任务一律保留，绝不打断进度。
+      const t = s0.dailyTask
+      const notStarted = (t.idx || 0) === 0 && !(t.results && t.results.length)
+      let hasReviewed = false
+      if (notStarted) {
+        try {
+          const reviewed = store.getReviewedTodaySet()
+          hasReviewed = (t.questionIds || []).some(id => reviewed.has(String(id)))
+        } catch (e) {}
+      }
+      if (!hasReviewed) {
+        this.setData({ cloudMode: !!t.cloudId, subject })
+        return
+      }
+      // 落到下方走云端重卷（composeTask 已在云端排除今日已刷题）
     }
     if (cloud.isCloudReady()) {
       try {
