@@ -1,0 +1,12 @@
+拾星手账 android 分支二进制补推说明（2026-12-28）
+
+背景：Muse 已把 314 个文本文件推到 GitHub 仓库 Lorryyong/zhixue-planet 的 android 分支（提交 efaec75，master 未动）。连接器推不了二进制，本压缩包是剩余 152 个二进制文件，路径与仓库相对路径一致。
+
+操作步骤：
+1. 克隆/更新仓库，切到 android 分支：git checkout android && git pull
+2. 把本压缩包解压到仓库根目录（保持目录结构，覆盖同名文件）
+3. git add -A && git status 确认新增约 152 个文件（图片/jar）
+4. git commit -m "补推二进制文件（图片与工具 jar）" && git push origin android
+5. 注意：不要把 keystore、.env、上传私钥等密钥文件加进仓库（本包内没有）
+
+文件构成：miniprogram 图片 82、uniapp static 50、android-native 图片与工具 jar 20。
