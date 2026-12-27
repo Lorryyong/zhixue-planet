@@ -81,30 +81,6 @@ Page({
     })
   },
 
-  chooseImage() {
-    if (this.data.importing) return
-    wx.chooseMedia({
-      count: 1, mediaType: ['image'], sourceType: ['camera', 'album'], sizeType: ['compressed'],
-      success: (res) => {
-        const f = res.tempFiles && res.tempFiles[0]
-        if (f) this.doRecognize(f.tempFilePath, '系统题识别.' + (/\.png$/i.test(f.tempFilePath) ? 'png' : 'jpg'))
-      },
-      fail: () => {}
-    })
-  },
-
-  choosePdf() {
-    if (this.data.importing) return
-    wx.chooseMessageFile({
-      count: 1, type: 'file', extension: ['pdf'],
-      success: (res) => {
-        const f = res.tempFiles && res.tempFiles[0]
-        if (f) this.doRecognize(f.path, f.name)
-      },
-      fail: () => {}
-    })
-  },
-
   chooseExcel() {
     if (this.data.importing) return
     wx.chooseMessageFile({
@@ -130,26 +106,6 @@ Page({
       },
       fail: () => {}
     })
-  },
-
-  doRecognize(filePath, fileName) {
-    this.setData({ importing: true })
-    wx.showLoading({ title: 'AI 识别中…' })
-    cloudStore.recognize(filePath, fileName || '系统题识别.pdf', this.data.subject, true)
-      .then(res => {
-        wx.hideLoading(); this.setData({ importing: false })
-        this._enterCheck(res, fileName || '系统题识别', res.engine)
-      })
-      .catch(err => {
-        wx.hideLoading(); this.setData({ importing: false })
-        if (err && err.code === -403) {
-          wx.showModal({ title: '无权限', content: err.message || '请使用管理员账号登录管理端', showCancel: false })
-        } else if (err && (err.code === -429 || (err.message && err.message.indexOf('上限') >= 0))) {
-          wx.showModal({ title: '识别受限', content: err.message || '今日识别次数已达上限', showCancel: false })
-        } else {
-          wx.showModal({ title: '识别失败', content: (err && err.message) || '请重试', showCancel: false })
-        }
-      })
   },
 
   // 页内页签切换（门户带参进入后也可互切；首次切到某页签才加载数据）

@@ -4,7 +4,7 @@
  * 设计目标：题型与中考保持一致，用「通用题型 q_type + 学科 subject」覆盖各科。
  * 判分分两族：
  *   - objective 客观题：单选/多选/判断/填空 —— 云端按标准答案自动判分
- *   - subjective 主观题：解答/计算/阅读/实验/翻译/作文 —— AI 辅助判分，失败降级学生自评
+ *   - subjective 主观题：解答/计算/阅读/实验/翻译/作文 —— 学生对照参考答案自评
  *
  * 存储约定（兼容 PG jsonb 列里「对象」与「JSON 字符串」两种形态，见 asValue）：
  *   options: 选择题选项数组
@@ -25,7 +25,7 @@ const TYPES = {
   essay:       { label: '作文',     family: 'subjective', control: 'text',   answerKind: 'reference',  hasOptions: false }
 }
 
-// 分科题型别名 → 规范题型（导入 / AI 拆题时用，方便按中考叫法填写）
+// 分科题型别名 → 规范题型（导入时使用，方便按中考叫法填写）
 const ALIAS = {
   '单选': 'single', '选择题': 'single', '完形填空': 'single', 'cloze': 'single',
   '多选': 'multiple', '不定项': 'multiple',
@@ -82,7 +82,7 @@ function matchOne(user, standard) {
 }
 
 /**
- * 客观题判分。返回 { correct:boolean }；主观题返回 null（交由 AI / 自评）。
+ * 客观题判分。返回 { correct:boolean }；主观题返回 null（交由学生自评）。
  * q: { q_type, options, answer, scoring_points, score }
  */
 function judgeObjective(q, answer) {
@@ -129,10 +129,7 @@ function formatAnswer(q) {
   return String(std == null ? '' : std)
 }
 
-/** 主观题 AI 判分 system prompt（阅卷老师角色，严格 JSON 输出） */
-const AI_GRADE_SYSTEM = '你是严谨的中考阅卷老师。根据题干、参考答案、评分要点，对学生的作答评分。只输出严格 JSON，不要任何解释文字或代码块标记。格式：{"score":得分数字,"maxScore":满分数字,"correct":是否达到及格线(得分/满分>=0.6)的布尔值,"comment":"20字以内简短点评"}。要给分有理有据，答对要点即给对应分数，意思相近即可，不要求与参考答案逐字一致。'
-
 module.exports = {
   TYPES, ALIAS, normalizeType, meta, isObjective, isSubjective,
-  asValue, normText, matchOne, judgeObjective, formatAnswer, AI_GRADE_SYSTEM
+  asValue, normText, matchOne, judgeObjective, formatAnswer
 }

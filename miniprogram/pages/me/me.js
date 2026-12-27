@@ -7,6 +7,13 @@ const grade = require('../../utils/grade.js')
 const sl = require('../../utils/spaceLevels.js')
 const subscribe = require('../../utils/subscribe.js')
 
+// ICP 备案信息（工信部已审核通过 2026-12-10）；换备案号时只改这里
+const ICP = {
+  no: '粤ICP备2026203550号',
+  subject: '刘勇',
+  date: '2026-12-10'
+}
+
 Page({
   data: {
     themeClass: theme.rootClass(),
@@ -94,5 +101,19 @@ Page({
     if (_tb) _tb.setData({ themeClass: theme.rootClass() })
     wx.showToast({ title: next === 'dark' ? '已切换深色皮肤' : '已切换浅色皮肤', icon: 'none' })
   },
-  goConsole() { wx.navigateTo({ url: '/pages/adminconsole/adminconsole' }) }
+  goConsole() { wx.navigateTo({ url: '/pages/adminconsole/adminconsole' }) },
+  // 点击备案号：复制并显示完整备案信息（小程序 web-view 受业务域名限制，不能直接外跳工信部站点）
+  copyIcp() {
+    wx.setClipboardData({
+      data: ICP.no,
+      success: () => {
+        wx.showModal({
+          title: 'ICP 备案信息',
+          content: '备案号：' + ICP.no + '\n备案主体：' + ICP.subject + '\n审核通过：' + ICP.date + '\n\n备案号已复制，可前往工业和信息化部备案管理系统（beian.miit.gov.cn）查询。',
+          showCancel: false,
+          confirmText: '知道了'
+        })
+      }
+    })
+  }
 })

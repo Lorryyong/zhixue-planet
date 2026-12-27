@@ -60,6 +60,18 @@
 .pt-sum{font-size:23rpx;color:var(--muted);margin-top:4rpx}
 .share-canvas{position:fixed;left:-10000rpx;top:0;width:750px;height:1000px}
 .state-ic{width:96rpx;height:96rpx;margin:0 auto 18rpx;display:block}
+/* 提交按钮禁用态：与 review 页同口径。微信原生 button[disabled] 会强制灰字叠深底导致看不清，
+   这里显式给浅灰底灰字，和可提交的实心按钮形成清晰对比；深色皮肤下改用暗底暖灰字。 */
+.submit-btn.is-disabled{
+  background:#F1EAD9 !important;
+  color:#A89E88 !important;
+  box-shadow:none !important;
+  opacity:1 !important;
+}
+.theme-dark .submit-btn.is-disabled{
+  background:#3a3324 !important;
+  color:#b8a472 !important;
+}
 
 /* ===== 微动画（P1-1/P1-2/P1-3/P2-1，与 review 页同口径） ===== */
 /* 选项反馈：答对正确项字母圆轻弹 280ms 弹簧；答错所选错项克制抖动 320ms（总位移 ≤8rpx） */

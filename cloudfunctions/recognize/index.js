@@ -1,31 +1,19 @@
 /**
- * 云函数 recognize —— PDF/图片试卷 AI 拆题 + 确认入库（PostgreSQL 版）
+ * 云函数 recognize —— 试卷题目录入 + 确认入库（PostgreSQL 版）
  *
- * 识别链路（生产）：
- *   图片：前端读成 base64 data URL 传入 → 视觉模型 image_url 块识别。
- *   PDF ：前端上传微信云存储换公网临时 URL（fileUrl）传入 → GLM 文件块识别
- *         （GLM 文件输入只接受公网 URL，base64 data URL 会失败，故不再用 fileBase64）。
- *   视觉大模型（glm-5.3-flash）一次性做 OCR + 拆题 + 打标签 →
- *   解析 JSON → 归一化 → 写入 zx_papers(pending) + zx_questions(need_confirm)。
+ * 【合规说明】个人主体小程序未开放「深度合成」服务类目，本版本已移除所有
+ * 视觉/生文大模型调用（原 AI 拆题、拍照识别、extractOne 均已下线）。
+ * 题目录入仅保留两条不涉及深度合成的路径：
+ *   1) importExcel：下载云存储 Excel，用 xlsx 纯代码解析 + 全题型校验，
+ *      写入 need_confirm 题目，返回同构 questions 供 check 校对。
+ *   2) 手动录入：前端编辑器填写 → addWrongQuestion / updateQuestion 写库。
+ * 默认识别动作已强制走 demo 样题模式，不再处理图片/PDF 识别。
  *
- * 降级链路（始终保留）：
- *   未开模型开关 / 无图片数据 / AI 失败 / 解析失败 → 返回预置 SAMPLE 样题，
- *   保证答题闭环不中断。RECOGNIZE_MODE=demo 可强制走样题。
+ * 主要动作：
+ *   - importExcel / confirm / updateQuestion / listSources / setSourcesEnabled 等题库管理
+ *   - addWrongQuestion：手动录入错题双写到 zx_questions + zx_wrongbook
  *
- * 三种动作：
- *   1) 识别（默认）：写入待校对题目，返回题目供前端校对。
- *   2) importExcel：{ action:'importExcel', fileID, fileName, subject }，下载云存储 Excel，
- *      用 xlsx 解析 + 全题型校验，写入 need_confirm 题目，返回同构 questions 供 check 校对。
- *   3) 确认入库：{ action:'confirm', paperId }，置为 confirmed。
- *
- * 说明：AI 用 @cloudbase/node-sdk 的 app.ai()，云函数内走环境凭证，
- *       无需单独 API Key；模型开关在云开发控制台「AI→生文模型」开启。
- *       模型名可用环境变量 AI_MODEL 覆盖（默认 glm-5.3-flash）。
- *
- * 入参：{ fileName, subject, imageBase64?, fileUrl?, mimeType? }
- *      { action:'importExcel', fileID, fileName?, subject? }
- *      { action:'confirm'|'updateQuestion', ... }
- * 出参：{ code:0, paperId, subject, questions:[...], engine:'ai'|'demo'|'excel', note }
+ * 出参：{ code:0, paperId, subject, questions:[...], engine:'demo'|'excel', note }
  */
 const cloudbase = require('@cloudbase/js-sdk')
 const tcb = require('@cloudbase/node-sdk')
@@ -228,59 +216,12 @@ const SAMPLE = [
   { q_type: 'solve', stem: '已知二次函数 y=x²−2x−3。（1）求图象与 x 轴的交点；（2）写出顶点坐标。', options: [], answer: '令y=0解得x=−1或x=3，交点为(−1,0)、(3,0)；配方y=(x−1)²−4，顶点(1,−4)。', scoring_points: [{ point: '求出与x轴两个交点', score: 5 }, { point: '写出顶点坐标(1,−4)', score: 5 }], score: 10, analysis: '考查二次函数图象与坐标轴交点及顶点。', knowledge_tags: ['k4'], confidence: 0.87 }
 ]
 
-const SYSTEM_PROMPT = '你是中考试卷拆题助手。从试卷中抽取题目，识别题型，输出严格 JSON 数组，不要任何解释文字或代码块标记。题型 q_type 取值：single(单选)、multiple(多选)、judge(判断)、blank(填空)、solve(解答)、calculation(计算)、reading(阅读理解)、experiment(实验)、translation(翻译)、essay(作文)。每个元素字段：q_type, stem(题干字符串), options(选择题给2-6个选项字符串数组，非选择题给空数组[]), answer(单选=正确选项下标数字；多选=下标数组；判断=0错/1对；填空=字符串数组每空一项；解答/计算/阅读/实验/翻译/作文=参考答案文本), analysis(简短解析), knowledge_tags(1-3个知识点标签字符串数组), scoring_points(主观题评分要点数组[{point,score}]，客观题给[]), score(题目分值数字，主观题按要点合计，客观题默认2)。只输出题目本身能识别的题，最多10道；无法确定的题请跳过。输出格式：[{"q_type":"single","stem":"...","options":["A","B","C","D"],"answer":0,"analysis":"...","knowledge_tags":["..."],"scoring_points":[],"score":2}]'
-
-// 【v1.9.37 单题拍照专用提示词】extractOne 只要抽一道题。原 SYSTEM_PROMPT 的
-// "最多10道；无法确定的题请跳过" 会让 AI 面对整页/密集题目时保守地全跳过返回 []，
-// 真机实测拍照录错题因此报"AI 拆题结果为空"。此提示词强制只抽最有把握的一道、禁止空数组。
-const SINGLE_QUESTION_SYSTEM_PROMPT = '你是题目识别助手。从图片中识别题目，输出严格 JSON 数组，不要任何解释文字或代码块标记。只需识别最清晰、最完整的一道题目，放在数组第一个元素；即使图中有很多题，也只返回你最有把握的一道，禁止返回空数组（除非图片里完全没有题目文字）。题型 q_type 取值：single(单选)、multiple(多选)、judge(判断)、blank(填空)、solve(解答)、calculation(计算)、reading(阅读理解)、experiment(实验)、translation(翻译)、essay(作文)。每个元素字段：q_type, stem(题干字符串), options(选择题2-6个选项字符串数组，非选择题空数组[]), answer(单选=正确选项下标数字；多选=下标数组；判断=0错/1对；填空=字符串数组；主观题=参考答案文本), analysis(简短解析), knowledge_tags(1-3个知识点标签字符串数组), scoring_points(主观题评分要点数组，客观题给[]), score(分值数字)。输出格式：[{"q_type":"single","stem":"...","options":["A","B","C","D"],"answer":0,"analysis":"...","knowledge_tags":[],"scoring_points":[],"score":2}]'
-
-/** 调视觉大模型拆题；失败抛出异常由上层降级。dictPrompt 非空时（英语）约束知识点只能选字典代码 */
-/** opts.singleMode=true 时用单题专用提示词+话术（extractOne 拍照），避免整页密集题目触发"全部跳过返回 []" */
-async function aiExtract(imageBase64, fileUrl, mimeType, subject, dictPrompt, singleMode) {
-  const modelName = process.env.AI_MODEL || 'hy4-flash'
-  const app = tcb.init({ env: tcb.SYMBOL_CURRENT_ENV, timeout: 120000 })
-  const ai = app.ai()
-  const model = ai.createModel('cloudbase')
-
-  let mediaBlock
-  const mime = /png/i.test(mimeType || '') ? 'image/png' : 'image/jpeg'
-  if (fileUrl && /^https?:\/\//i.test(fileUrl)) {
-    // 【v1.9.38】图片改走公网 URL：云端下载 Buffer 转 base64 拼 image_url 块，
-    // 彻底绕开 wx.cloud.callFunction 入参 1MB 限制（真机 base64 直传反复报 exceed max size）。
-    // PDF 仍走 file 块（GLM 文件输入只接受公网 URL）。
-    if (/pdf/i.test(mimeType || '') || /\.pdf($|\?)/i.test(fileUrl)) {
-      mediaBlock = { type: 'file', file: { file_url: fileUrl } }
-    } else {
-      const buf = await downloadUrlBuffer(fileUrl)
-      if (!buf || !buf.length) throw new Error('图片下载失败，请重试')
-      mediaBlock = { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + buf.toString('base64') } }
-    }
-  } else {
-    const b64 = (imageBase64 || '').replace(/^data:[^;]+;base64,/, '')
-    if (!b64) throw new Error('没有可识别的图片数据（PDF 需要公网 URL）')
-    mediaBlock = { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + b64 } }
-  }
-
-  // 单题拍照模式：换专用提示词 + "只识别一道"话术；整页密集图也不会触发"全部跳过返回 []"）
-  const sysPrompt = singleMode ? SINGLE_QUESTION_SYSTEM_PROMPT : SYSTEM_PROMPT
-  let userText
-  if (singleMode) {
-    userText = '学科：' + (subject || '数学') + '。请只识别图中最清晰、最完整的一道题（即使拍到整页也只挑一道最有把握的），输出含 1 个元素的 JSON 数组。'
-  } else {
-    userText = '学科：' + (subject || '数学') + '。请拆出这张试卷里的题目，识别每道题的题型（单选/多选/判断/填空/解答/计算/阅读/实验/翻译/作文）。' + (dictPrompt ? '\n知识点标注要求：knowledge_tags 只能从下面的知识点字典中选代码填写，第 1 个为主考点，最多再带 1 个副考点；选不出就给空数组，禁止自创标签。\n' + dictPrompt : '')
-  }
-  const res = await model.generateText({
-    model: modelName,
-    messages: [
-      { role: 'system', content: sysPrompt },
-      { role: 'user', content: [
-        { type: 'text', text: userText },
-        mediaBlock
-      ] }
-    ]
-  })
-  return parseAiText(res && res.text)
+// 【合规·移除深度合成】原视觉大模型提示词（SYSTEM_PROMPT / SINGLE_QUESTION_SYSTEM_PROMPT）
+// 及拆题函数 aiExtract 已整体删除，不再调用任何视觉/生文大模型。
+// 个人主体小程序未开放「深度合成」服务类目，本版本不再调用任何视觉/生文大模型。
+// 题目录入改用 Excel 导入（importExcel，纯代码解析）或手动录入。
+async function aiExtract() {
+  throw new Error('识别服务已下线，请用 Excel 导入或手动录入题目')
 }
 
 /** 解析 AI 文本 → 归一化题目数组 */
@@ -1434,9 +1375,8 @@ exports.main = async (event) => {
     const appDb = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })
     const db = appDb.rdb()
     try {
-      if ((process.env.RECOGNIZE_MODE || 'ai') === 'demo') {
-        return respond(event, { code: -1, message: '识别服务未开启，暂时无法拍照录题' })
-      }
+      // 【合规·移除深度合成】拍照识别已下线，改用手动录入或 Excel 导入
+      return respond(event, { code: -1, message: '拍照识别已下线，请用手动录入或 Excel 导入题目' })
       if (!imageBase64 && !fileUrl) {
         return respond(event, { code: -1, message: '没有收到照片，请重新拍摄' })
       }
@@ -1609,7 +1549,9 @@ exports.main = async (event) => {
   }
 
   // ============ 动作一：识别并写库（pending） ============
-  const mode = process.env.RECOGNIZE_MODE || 'ai'
+  // 【合规·移除深度合成】本版本不再提供 AI 视觉识别/拆题服务（个人主体未开放深度合成类目）。
+  // 强制样题模式：不调用视觉大模型；题目录入改走 Excel 导入 / 手动录入。
+  const mode = 'demo'
 
   // 频率限制：防止 AI 成本被刷爆。按当天 zx_papers 里 source='ai' 的试卷数计数。
   if (mode === 'ai' && (imageBase64 || fileUrl)) {
@@ -1631,39 +1573,14 @@ exports.main = async (event) => {
     } catch (e) { console.warn('[recognize] 频率检查失败，放行：', e && e.message) }
   }
 
-  let questions = []
-  let engine = 'demo'
-  let note = 'Demo 预置样题；在控制台开启生文模型并上传真实试卷即可走 AI 拆题。'
+  // 【合规·移除深度合成】图片/PDF 识别拆题已下线，默认动作固定返回示例样题。
+  // 正式题目录入请用 Excel 导入（importExcel）或手动录入，二者均不涉及深度合成。
+  let questions = SAMPLE.map(q => Object.assign({}, q))
+  const engine = 'demo'
+  const note = '示例样题；如需录入自己的题目，请使用 Excel 导入或手动录入。'
 
   let engDict = null
-  if (mode !== 'demo' && (imageBase64 || fileUrl)) {
-    try {
-      // 有字典的学科（英语/数学）：把字典清单注入提示词，AI 只能从字典选代码（服务端随后还会再校验一遍）
-      let dictPrompt = ''
-      if (subject) {
-        try {
-          const appDbD = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })
-          engDict = await kdict.load(appDbD.rdb(), subject)
-          if (kdict.hasDict(engDict)) dictPrompt = kdict.promptList(engDict)
-          else engDict = null
-        } catch (e) { engDict = null }
-      }
-      questions = await aiExtract(imageBase64, fileUrl, mimeType, subject, dictPrompt)
-      engine = 'ai'
-      note = 'AI 视觉模型 OCR+拆题完成，题目待人工校对。'
-    } catch (e) {
-      console.warn('[recognize] AI 拆题失败，降级样题：', e && e.message)
-      questions = SAMPLE.map(q => Object.assign({}, q))
-      note = 'AI 识别失败（' + (e && e.message || '未知') + '），已降级为样题。'
-    }
-  } else {
-    questions = SAMPLE.map(q => Object.assign({}, q))
-    if (mode !== 'demo' && !(imageBase64 || fileUrl)) {
-      note = '未收到图片数据（请用「拍照/选图」上传试卷），已使用样题。'
-    }
-  }
-
-  // 有字典学科的知识点过字典校验：名称/别名转代码，字典外标签丢弃（AI 选错或样题标签都会在此收口）
+  // 有字典学科的知识点过字典校验：名称/别名转代码，字典外标签丢弃
   if (engDict) {
     questions.forEach(q => {
       const mapped = kdict.mapTags(engDict, q.knowledge_tags)
@@ -1703,9 +1620,9 @@ exports.main = async (event) => {
     const pid = genId('p')
     await db.from('zx_papers').insert({
       id: pid, student_id: studentId, scope: writeScope,
-      title: fileName || 'AI识别·云试卷', subject: subject || '数学',
-      grade: '九年级', source: engine === 'ai' ? 'ai' : 'demo', original: (fileName || '').slice(0, 200), file_id: fileID || null,
-      question_count: questions.length, ocr_status: engine === 'ai' ? 'done' : 'demo',
+      title: fileName || '示例试卷', subject: subject || '数学',
+      grade: '九年级', source: 'demo', original: (fileName || '').slice(0, 200), file_id: fileID || null,
+      question_count: questions.length, ocr_status: 'demo',
       confirm_status: 'draft', created_at: new Date().toISOString()
     })
     // 【v1.9.7】批量并发写题，避免逐条串行 await 触发 3 秒超时

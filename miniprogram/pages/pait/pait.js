@@ -1,11 +1,9 @@
 /**
- * 拍题（底部导航中间大图标 tab）：拍照录错题 + 整卷导入的专属入口。
- * 拍单题：功能自错题页整体搬家，流程与原 P3 完全一致、共用同一套云端通道：
- * 选图 → 裁剪页框选一道 → AI 识别（cloudStore.recognizeSingleWrong，内部做体积压缩）
- * → question-editor 校对 → cloudStore.addWrongQuestion 双写进题库 + 错题本。
- * 同一张照片可继续框下一道，按顺序逐题录入。
- * 导入整张试卷：2026-12-03 自试卷中心整体搬入（拍照/选图、PDF、Excel 三种方式，
- * 方法体逐字未改），识别/导入完成后仍跳校对页（pages/check）逐题确认入库。
+ * 导入（底部导航中间大图标 tab）：题目录入的专属入口。
+ * 【合规·移除深度合成】个人主体小程序未开放深度合成类目，拍照识别 / PDF 识别 / AI 拆题
+ * 均已下线。现提供两条不涉及深度合成的录入路径：
+ *   1) 手动录入：question-editor 填写 → cloudStore.addWrongQuestion 双写进题库 + 错题本。
+ *   2) Excel 批量导入：cloudStore.importExcel 纯代码解析 → 校对页（pages/check）逐题确认入库。
  */
 const theme = require('../../utils/theme.js')
 const cloudStore = require('../../utils/cloudStore.js')
@@ -58,85 +56,17 @@ Page({
     })
   },
 
-  // 拍一张（可能含多道题）→ 手工裁剪框一道 → AI 识别 → 校对 → 入库；
-  // 同一张照片可继续框下一道，按顺序逐题确认录入。
-  // src：camera=直接拍照 / album=从相册选 / both=两者皆可（系统自选）
-  photoWrong(e) {
-    const src = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.src) || 'both'
-    const sourceType = src === 'camera' ? ['camera'] : (src === 'album' ? ['album'] : ['camera', 'album'])
-    wx.chooseMedia({
-      count: 1, mediaType: ['image'], sourceType, sizeType: ['original'],
-      success: (res) => {
-        const f = res.tempFiles && res.tempFiles[0]
-        if (!f) return
-        // 记住这张原图，整批多题都基于它反复裁剪
-        this._photoSrc = f.tempFilePath
-        this._photoIdx = 1
-        this._openCrop()
-      },
-      fail: () => {}
-    })
-  },
-
-  // 打开裁剪页框一道题（同一原图可重复进入）
-  _openCrop() {
-    wx.navigateTo({
-      url: '/pages/crop/crop',
-      success: (nav) => {
-        if (!nav || !nav.eventChannel) return
-        nav.eventChannel.emit('cropInit', {
-          src: this._photoSrc,
-          subject: '',
-          batchMode: true,
-          batchIndex: this._photoIdx || 1
-        })
-        // 裁剪页已完成裁剪 + AI 识别 → 拿到草稿打开校对弹窗
-        nav.eventChannel.once('cropDraft', (d) => {
-          const draft = (d && d.draft) || {}
-          if (!draft.subject) draft.subject = '数学'
-          this.setData({ photoOpen: true, photoQuestion: draft })
-        })
-        // 用户在裁剪页点「结束录入」→ 结束整批
-        nav.eventChannel.once('cropAbort', () => {
-          this._endPhotoBatch(false)
-        })
-      },
-      fail: () => {}
-    })
-  },
-
-  // 结束整批录入
-  _endPhotoBatch(showToast) {
-    this._photoSrc = ''
-    this._photoIdx = 0
-    this.setData({ photoOpen: false, photoQuestion: null, photoSaving: false })
-    this.refresh()
-    if (showToast) wx.showToast({ title: '已加入错题本', icon: 'none' })
-  },
-
-  // 一道题处理完（保存或跳过）后，询问是否继续框下一道
-  _askNextPhoto(justSaved, duplicated) {
-    wx.showModal({
-      title: !justSaved ? '已跳过这道题' : (duplicated ? '这道题已在错题本' : '第 ' + (this._photoIdx || 1) + ' 道已录入'),
-      content: '这张照片里还有其他题要录入吗？点「下一道」框选并录入下一道，或点「结束」完成本次录入。',
-      confirmText: '下一道',
-      cancelText: '结束',
-      success: (r) => {
-        if (r.confirm) {
-          this._photoIdx = (this._photoIdx || 1) + 1
-          this._openCrop()
-        } else {
-          this._endPhotoBatch(justSaved && !duplicated)
-        }
-      }
+  // 手动录入：打开空编辑器填写题目，确认后双写进题库 + 错题本（不涉及任何 AI 识别）
+  manualAdd() {
+    this.setData({
+      photoOpen: true,
+      photoQuestion: { subject: '', q_type: 'single', options: ['', '', '', ''], knowledge_tags: [] }
     })
   },
 
   closePhotoEditor() {
     if (this.data.photoSaving) return
     this.setData({ photoOpen: false, photoQuestion: null, photoSaving: false })
-    // 取消校对 = 跳过这道题，询问是否继续下一道
-    this._askNextPhoto(false, false)
   },
   async onPhotoEditorSave(ev) {
     const base = this.data.photoQuestion || {}
@@ -147,8 +77,7 @@ Page({
       const r = await cloudStore.addWrongQuestion(full)
       this.setData({ photoOpen: false, photoQuestion: null, photoSaving: false })
       this.refresh()
-      // 询问是否继续录入这张照片里的下一道题
-      this._askNextPhoto(true, !!(r && r.duplicated))
+      wx.showToast({ title: r && r.duplicated ? '这道题已在错题本' : '已录入错题本', icon: 'none' })
     } catch (e) {
       this.setData({ photoSaving: false })
       wx.showToast({ title: (e && e.message) || '入库失败，请重试', icon: 'none' })
@@ -167,73 +96,16 @@ Page({
     })
   },
 
-  // ===== 方式一：拍照 / 选图识别 =====
-  chooseImage() {
-    wx.chooseMedia({
-      count: 1, mediaType: ['image'], sourceType: ['camera', 'album'], sizeType: ['compressed'],
-      success: (res) => {
-        const f = res.tempFiles && res.tempFiles[0]
-        if (f) this.doRecognize(f.tempFilePath, '试卷图片.' + (/\.png$/i.test(f.tempFilePath) ? 'png' : 'jpg'))
-      },
-      fail: () => {}
-    })
-  },
-
-  // ===== 方式二：PDF 识别 =====
-  chooseFile() {
-    wx.chooseMessageFile({
-      count: 1, type: 'file', extension: ['pdf'],
-      success: (res) => {
-        const f = res.tempFiles && res.tempFiles[0]
-        if (f) this.doRecognize(f.path, f.name)
-      },
-      fail: () => {}
-    })
-  },
-
-  loadSample() { this.doRecognize(null, null) },
-
   // 进入待确认清单（check 页）
   gotoCheck(engine, title) {
     wx.navigateTo({ url: '/pages/check/check' })
     wx.showToast({
-      title: engine === 'ai' ? 'AI 识别完成，请逐题校对' : (engine === 'excel' ? '导入完成，请逐题校对' : (title ? '已载入示例试卷' : '请校对')),
+      title: engine === 'excel' ? '导入完成，请逐题校对' : (title ? '已载入示例试卷' : '请校对'),
       icon: 'none'
     })
   },
 
-  doRecognize(filePath, fileName) {
-    wx.showLoading({ title: 'AI 识别中…' })
-    const fallback = () => {
-      setTimeout(() => {
-        store.loadSamplePaper(store.getState())
-        wx.hideLoading()
-        this.gotoCheck('demo')
-      }, 1000)
-    }
-    if (!cloud.isCloudReady()) { fallback(); return }
-    cloudStore.recognize(filePath, fileName || '示例试卷.pdf', '数学')
-      .then(res => {
-        const qs = res && res.questions
-        wx.hideLoading()
-        if (!qs || !qs.length) { fallback(); return }
-        store.loadCloudPaper(store.getState(), qs, {
-          title: fileName || 'AI识别·云试卷', subject: res.subject || '数学', paperId: res.paperId
-        })
-        track.event('recognize_done', { engine: res.engine, count: qs.length, source: fileName ? 'upload' : 'demo' })
-        this.gotoCheck(res.engine)
-      })
-      .catch(err => {
-        wx.hideLoading()
-        if (err && (err.code === -429 || (err.message && err.message.indexOf('上限') >= 0))) {
-          wx.showModal({ title: '识别受限', content: err.message || '今日识别次数已达上限', showCancel: false })
-          return
-        }
-        fallback()
-      })
-  },
-
-  // ===== 方式三：Excel 批量导入 =====
+  // ===== Excel 批量导入 =====
   chooseExcel() {
     if (this.data.importing) return
     wx.chooseMessageFile({

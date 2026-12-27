@@ -87,7 +87,7 @@ Component({
       const eOptSel = opts.map(function (_, i) {
         return m.answerKind === 'indexArray' ? eAnswerArr.indexOf(i) >= 0 : (eAnswerIndex === i)
       })
-      // 需求3：年级/学期/年份默认取学生设置与当前日期，AI 已给出时以 AI 值为准
+      // 年级/学期/年份默认取学生设置与当前日期，题目自带值时以自带值为准
       const defGrade = q.grade || this.data.studentGrade || ''
       const defTerm = q.term || termByDate()
       const defYear = q.year ? String(q.year) : String(new Date().getFullYear())

@@ -102,9 +102,13 @@ page {
 .btn:active { transform: scale(0.96); transition: transform 120ms ease-out; }
 .press-hover { transform: scale(0.96); }
 
-/* P0-2 页面内容入场：260ms 淡入 + 上移 14rpx，仅首次显示（tab 页节点常驻、切回不重播） */
-.page-in { animation: pageIn 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
-@keyframes pageIn { from { opacity: 0; transform: translateY(14rpx); } to { opacity: 1; transform: none; } }
+/* P0-2 页面内容入场：260ms 淡入，仅首次显示（tab 页节点常驻、切回不重播）。
+   【重要】页面根容器动画禁用 transform：带 transform 的祖先会成为内部 position:fixed
+   弹层的 containing block，导致遮罩/弹层相对「页面内容高度」而非视口定位——表现为
+   切科目后列表高度变化，筛选弹层随之漂移（全部不弹/数学露底/物理越界，2026-12-07 实测）。
+   位移观感差异极小，改为纯 opacity 淡入，fixed 弹层恢复相对视口定位。 */
+.page-in { animation: pageIn 260ms ease-out both; }
+@keyframes pageIn { from { opacity: 0; } to { opacity: 1; } }
 /* 卡片阶梯：父容器挂 .stagger，子卡依次 +40ms，封顶第 6 张 */
 .stagger > view { animation: pageIn 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
 .stagger > view:nth-child(2) { animation-delay: 40ms; }

@@ -45,5 +45,11 @@
     <view class="mi pressable-sm li-in" style="animation-delay:280ms" bindtap="goConsole"><view class="mi-ic" style="background:#FEF3C7"><image class="ic-img" src="/images/icons/shield.png" mode="aspectFit"></image></view><text class="mi-tx">管理端（需管理员登录）</text><text class="ar">›</text></view>
   </view>
 
+  <!-- ICP 备案号：工信部要求展示，点击复制并查看完整备案信息（小程序无法直接外跳工信部站点） -->
+  <view class="icp-bar pressable-sm" bindtap="copyIcp">
+    <text class="icp-tx">备案号：粤ICP备2026203550号</text>
+    <text class="icp-copy">复制</text>
+  </view>
+
   <view class="hint">本产品为学习工具，不含付费学科培训</view>
 </view>

@@ -26,3 +26,8 @@
 .mi-ic .ic-img{width:38rpx;height:38rpx}
 .skin-ic{font-size:36rpx;line-height:1}
 .skin-val{margin-left:auto;font-size:22rpx;color:var(--muted)}
+
+/* ICP 备案号：工信部要求公示，点击复制。用 muted 色，深浅主题下均为弱化但不刺眼的次要信息 */
+.icp-bar{display:flex;align-items:center;justify-content:center;gap:16rpx;margin:30rpx 0 6rpx;padding:10rpx}
+.icp-tx{font-size:22rpx;color:var(--muted);text-decoration:underline}
+.icp-copy{font-size:21rpx;color:var(--brand);border:2rpx solid var(--line);border-radius:10rpx;padding:4rpx 14rpx;background:var(--card)}

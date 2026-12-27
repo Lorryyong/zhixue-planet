@@ -13,7 +13,7 @@
  *   - answer: 客观题=下标/下标数组/填空文本数组；主观题=学生作答文本
  *   - selfGrade: 主观题降级自评时前端传入的 boolean（true=自评答对）
  * 出参：{
- *   code:0, correct, gradedBy:'auto'|'ai'|'self', score?, maxScore?, aiComment?,
+ *   code:0, correct, gradedBy:'auto'|'self', score?, maxScore?, aiComment?,
  *   needSelfGrade?, reference?, scoring_points?, deltas, mastery, wrongbook, taskProgress, gamification
  * }
  */
@@ -104,70 +104,9 @@ function spaceLevelOf(total) {
   return { level: lv[0], name: lv[1] }
 }
 
-/** 主观题 AI 判分：返回 {score,maxScore,correct,comment,gradedBy:'ai'}；失败返回 null 由上层降级自评 */
-async function aiGradeQuestion(q, answer) {
-  try {
-    const tcb = require('@cloudbase/node-sdk')
-    const app = tcb.init({ env: tcb.SYMBOL_CURRENT_ENV, timeout: 120000 })
-    const model = app.ai().createModel('cloudbase')
-    const modelName = process.env.AI_GRADE_MODEL || process.env.AI_MODEL || 'hy4-flash'
-    const typeLabel = qt.meta(q.q_type).label
-    const maxScore = Number(q.score) || 10
-    const points = qt.asValue(q.scoring_points) || []
-    const pointsText = Array.isArray(points) && points.length
-      ? points.map((p, i) => (i + 1) + '. ' + (p.point || p.text || '') + (p.score ? '（' + p.score + '分）' : '')).join('\n')
-      : '（无明确评分要点，请按参考答案整体给分）'
-    const userText = [
-      '学科：' + (q.subject || '未知'),
-      '题型：' + typeLabel,
-      '题干：' + (q.stem || ''),
-      '参考答案：' + String(qt.asValue(q.answer) || ''),
-      '评分要点：\n' + pointsText,
-      '满分：' + maxScore,
-      '学生作答：' + String(answer == null ? '' : answer),
-      // 【P4 AI 错因建议】判分顺带输出四分类错因建议（仅未达标时有意义，上层只在答错时下发前端）
-      '另外：若学生未达到及格线，请判断这次作答最可能的错误原因，在输出 JSON 里加字段 "errorTypeSuggestion"，取值只能是四选一：knowledge（知识点没掌握/概念不清）、method（方法或思路不对）、reading（审题看错/漏看条件）、calc（计算或书写失误）；若已达标则该字段给 null。'
-    ].join('\n')
-    // 【E 提速】AI 判分加业务超时：18 秒未返回即抛错，由外层 catch 降级自评，
-    // 避免 AI 偶发卡死时学生干等到 SDK 的 120 秒上限。
-    const res = await Promise.race([
-      model.generateText({
-        model: modelName,
-        messages: [
-          { role: 'system', content: qt.AI_GRADE_SYSTEM },
-          { role: 'user', content: userText }
-        ]
-      }),
-      new Promise(function (resolve, reject) {
-        setTimeout(function () { reject(new Error('AI 判分超时（18s）')) }, 18000)
-      })
-    ])
-    const raw = res && res.text
-    if (!raw) return null
-    const s = String(raw).replace(/```(?:json)?/gi, '').trim()
-    const a = s.indexOf('{'), b = s.lastIndexOf('}')
-    if (a < 0 || b <= a) return null
-    let obj
-    try { obj = JSON.parse(s.slice(a, b + 1)) } catch (e) { return null }
-    let score = Number(obj.score), maxScoreOut = Number(obj.maxScore)
-    if (!Number.isFinite(score) || score < 0) return null
-    if (!Number.isFinite(maxScoreOut) || maxScoreOut <= 0) maxScoreOut = maxScore
-    score = Math.min(score, maxScoreOut)
-    const correct = (typeof obj.correct === 'boolean') ? obj.correct : (score / maxScoreOut >= 0.6)
-    // 【P4】错因建议：只接受四分类内的值，其余一律丢弃（前端预选展示，学生确认才落库）
-    const ERROR_TYPES = ['knowledge', 'method', 'reading', 'calc']
-    const suggestion = ERROR_TYPES.indexOf(String(obj.errorTypeSuggestion || '')) >= 0
-      ? String(obj.errorTypeSuggestion) : null
-    return {
-      score, maxScore: maxScoreOut, correct: !!correct,
-      comment: String(obj.comment || '').slice(0, 60), gradedBy: 'ai',
-      errorSuggestion: suggestion
-    }
-  } catch (e) {
-    console.warn('[submitAnswer] AI 判分失败，降级自评：', e && e.message)
-    return null
-  }
-}
+// 【合规·移除深度合成】原主观题 AI 判分函数已删除。
+// 个人主体小程序未开放「深度合成」服务类目，本版本不再调用大模型判分；
+// 主观题统一由学生对照参考答案自评（selfRatio 路径），客观题仍自动判分。
 
 // 首页打卡正确率曲线预计算（最近 30 天 vs 前 30 天滚动窗口）：答题只在完成打卡时变更曲线，
 // 在此把聚合结果算好存进 zx_users.acc_cache，首页读取时不再实时聚合（用户 2026-11-27 要求）。
@@ -234,8 +173,8 @@ exports.main = async (event, context) => {
 
   // 【P0-1 错因自选】action=setErrorType：学生把某道错题的错因改为自选四分类
   // （knowledge 知识性 / method 方法性 / reading 审题性 / calc 计算性），覆盖系统推断值。
-  // 【P4 扩展】source 由前端明示：'self'=学生改选/点选；'ai'=学生确认了 AI 预填的建议
-  // （未改动直接确认）。云端校验取值，非法或缺省一律记 'self'，不许冒充来源。
+  // source 为错因来源标记：'self'=学生自选；旧数据可能带 'ai'（历史值，保留兼容）。
+  // 云端校验取值，非法或缺省一律记 'self'。
   if (p.action === 'setErrorType') {
     const ERROR_TYPES = ['knowledge', 'method', 'reading', 'calc']
     if (!questionId || ERROR_TYPES.indexOf(String(p.errorType || '')) < 0) {
@@ -682,7 +621,7 @@ exports.main = async (event, context) => {
       const jr = qt.judgeObjective(q, answer)
       grading = { correct: !!(jr && jr.correct), gradedBy: 'auto', maxScore: Number(q.score) || 2 }
     } else {
-      // ===== 主观题：AI 判分，失败降级自评 =====
+      // ===== 主观题：学生对照参考答案自评（本版本移除 AI 判分，改用纯自评）=====
       if (selfRatio !== null) {
         const maxS = Number(q.score) || 10
         grading = {
@@ -691,25 +630,20 @@ exports.main = async (event, context) => {
           aiComment: '学生自评（得分点 ' + Math.round(selfRatio * 100) + '%）'
         }
       } else {
-        const ai = await aiGradeQuestion(q, answer)
-        if (ai) {
-          grading = ai
-        } else {
-          // AI 不可用：落一条待自评记录并提示前端自评，暂不更新掌握度/错题/能量
-          await db.from('zx_answer_record').insert({
-            id: genId('a'), student_id: studentId, question_id: questionId,
-            task_id: recTaskId, answer: JSON.stringify(answer == null ? null : answer),
-            is_correct: false, self_graded: false, needs_self_grade: true,
-            attempts: 1, answered_at: nowIso
-          })
-          return respond(event, {
-            code: 0, needSelfGrade: true, gradedBy: 'pending',
-            reference: String(qt.asValue(q.answer) || ''),
-            scoring_points: qt.asValue(q.scoring_points) || [],
-            maxScore: Number(q.score) || 10,
-            message: 'AI 判分暂不可用，请对照参考答案自评'
-          })
-        }
+        // 未自评：落一条待自评记录并提示前端自评，暂不更新掌握度/错题/能量
+        await db.from('zx_answer_record').insert({
+          id: genId('a'), student_id: studentId, question_id: questionId,
+          task_id: recTaskId, answer: JSON.stringify(answer == null ? null : answer),
+          is_correct: false, self_graded: false, needs_self_grade: true,
+          attempts: 1, answered_at: nowIso
+        })
+        return respond(event, {
+          code: 0, needSelfGrade: true, gradedBy: 'pending',
+          reference: String(qt.asValue(q.answer) || ''),
+          scoring_points: qt.asValue(q.scoring_points) || [],
+          maxScore: Number(q.score) || 10,
+          message: '请对照参考答案自评'
+        })
       }
     }
     const correct = grading.correct
@@ -1047,8 +981,6 @@ exports.main = async (event, context) => {
       score: (typeof grading.score === 'number' ? grading.score : undefined),
       maxScore: grading.maxScore || undefined,
       aiComment: grading.aiComment || undefined,
-      // 【P4】AI 错因建议：仅主观题 AI 判分且答错时下发，前端预选展示、学生确认才落库
-      errorSuggestion: (!correct && grading.errorSuggestion) ? grading.errorSuggestion : undefined,
       deltas,
       masteryDeltas, wrongDelta,
       taskProgress, gamification, newBadges, makeupResult

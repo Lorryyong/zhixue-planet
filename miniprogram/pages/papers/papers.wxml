@@ -54,14 +54,12 @@
     </view>
   </view>
 
-  <!-- 次级筛选弹层：草稿编辑，完成才生效。弹层 flex 列布局：标题/按钮固定，
-       中间筛选组放 scroll-view（flex:1 + height:0 显式高度链）承载滚动——
-       普通 view 的 overflow 在真机不滚，内容超高会被截断（2026-12-03 实证修复） -->
+  <!-- 次级筛选弹层：草稿编辑，完成才生效。单一 scroll-view 直接当面板 + 明确 height:80vh，
+       与 meta-sheet 同构（普通 view 的 overflow 在真机不滚；flex 列内嵌 scroll-view 会塌陷） -->
   <view wx:if="{{showFilter}}" class="mask {{filterClosing ? 'mask-out' : 'mask-in'}}" bindtap="closeFilter" catchtouchmove="noop">
-    <view class="sheet filter-sheet {{filterClosing ? 'sheet-out' : 'sheet-in'}}" catchtap="noop">
+    <scroll-view scroll-y class="sheet filter-sheet {{filterClosing ? 'sheet-out' : 'sheet-in'}}" style="height:80vh" catchtap="noop">
       <view class="sheet-t">筛选</view>
 
-      <scroll-view scroll-y class="sheet-scroll" show-scrollbar="{{false}}">
       <view class="fgroup">
         <text class="flb">年级</text>
         <view class="chips">
@@ -102,13 +100,12 @@
         </view>
       </view>
       <view class="sheet-pad"></view>
-      </scroll-view>
 
       <view class="sheet-btns">
         <view class="sbtn pressable ghost" bindtap="resetDraft">重置</view>
         <view class="sbtn pressable primary" bindtap="applyFilter">完成</view>
       </view>
-    </view>
+    </scroll-view>
   </view>
 
   <!-- 元数据编辑弹层（仅我的试卷）：名称/科目/教材类型/年级/年份/地区，整组生效；内容较高，用 scroll-view 承载滚动（普通 view 的 overflow 在真机不滚） -->

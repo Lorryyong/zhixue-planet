@@ -137,8 +137,48 @@ Page({
     this.setData({ loadingSources: false })
   },
 
+  // 合并同一份试卷在「系统题库 / 我的题库」两个 scope 下的重复分组。
+  // 云端 listSources / composeTask.sources 按 subject+original+scope 聚合，同一份试卷
+  // 会被拆成两条（各 1 题、标题相同）。这里统一按 subject+original 合并成一条视图：
+  // count / brushedCount 累加，enabled=任一 scope 启用，保留 scopes 数组供启停/加载
+  // 对所有 scope 生效（不删数据，仅合并展示，避免误删错题本关联）。
+  // 放在 _applyAllSources 入口，覆盖云端新数据、sources_cache 缓存、首页预热原始聚合与本地降级。
+  _mergeSources(list) {
+    const map = {}
+    const order = []
+    ;(list || []).forEach(x => {
+      const subject = x.subject || '其他'
+      const original = (x.original || '').trim() || '未标注来源'
+      const k = subject + '\n' + original
+      const scope = x.scope === 'system' ? 'system' : 'user'
+      if (!map[k]) {
+        map[k] = Object.assign({}, x, {
+          key: k, subject, original, scope, scopes: [scope],
+          count: 0, brushedCount: 0, enabled: false
+        })
+        order.push(k)
+      }
+      const g = map[k]
+      // 兼容「已合并过」的缓存数据：count/brushedCount 已是全 scope 之和，只累加一次；
+      // scopes 要整组继承，不能只用代表 scope，否则二次合并后退化成单 scope，启停漏切另一半。
+      const itemScopes = (x.scopes && x.scopes.length) ? x.scopes : [scope]
+      itemScopes.forEach(sc => { if (g.scopes.indexOf(sc) < 0) g.scopes.push(sc) })
+      g.count += Number(x.count) || 0
+      g.brushedCount += Number(x.brushedCount) || 0
+      g.enabled = g.enabled || !!x.enabled
+      // 代表 scope：含 user 时用 user，保留「编辑」入口；纯系统卷仍是 system
+      if (itemScopes.indexOf('user') >= 0) g.scope = 'user'
+      // 维度字段取组内首个非空值
+      ;['year', 'grade', 'region', 'textbook', 'term'].forEach(f => {
+        if (!g[f] && x[f]) g[f] = x[f]
+      })
+    })
+    return order.map(k => map[k])
+  },
+
   // 把全量来源写入 state，并按当前筛选条件本地过滤
   _applyAllSources(allSources, fo, ts, fromCache) {
+    allSources = this._mergeSources(allSources)
     // v1.9.18：给每条试卷组补刷题三态展示字段（含老缓存兼容）+ 科目图标
     allSources = (allSources || []).map(x => {
       const st = this._brushState(x)
@@ -191,7 +231,8 @@ Page({
       if (!inSel(d.selTerm, x.term || '未标注')) return false
       if (d.filterEnabled === 'on' && !x.enabled) return false
       if (d.filterEnabled === 'off' && x.enabled) return false
-      if (d.filterScope && (x.scope || 'user') !== d.filterScope) return false
+      // 合并后一条记录可同时属于 system + user，范围筛选按 scopes 命中任一即可
+      if (d.filterScope && (x.scopes || [x.scope || 'user']).indexOf(d.filterScope) < 0) return false
       if (d.filterBrushed) {
         const st = this._brushState(x)
         if (d.filterBrushed === 'yes' && st === 'none') return false
@@ -440,22 +481,34 @@ Page({
   async onToggle(e) {
     const subject = e.currentTarget.dataset.subject
     const original = e.currentTarget.dataset.original
-    const scope = e.currentTarget.dataset.scope || 'user'
     const checked = e.detail.value
     if (!original) return
-    const same = (x) => x.subject === subject && x.original === original && (x.scope || 'user') === scope
+    // 合并后一条 = 一份试卷（可能同时含 system + user 两个 scope 的题）。
+    // 按 subject+original 定位，并把该组所有 scope 一起提交，确保系统题库那份也跟着切换。
+    const same = (x) => x.subject === subject && x.original === original
+    const target = (this.data.allSources || []).find(same)
+    const scopes = (target && target.scopes) || [e.currentTarget.dataset.scope || 'user']
     const patchList = (list) => list.map(x => same(x) ? Object.assign({}, x, { enabled: checked }) : x)
     const newAll = patchList(this.data.allSources)
-    this.setData({ sources: patchList(this.data.sources), allSources: newAll })
+    const newSrc = patchList(this.data.sources)
+    // 修复：单套开关后必须同步重算表头计数，否则「已启用 N 套」会停留在旧值
+    this.setData({
+      sources: newSrc, allSources: newAll,
+      enabledCount: newSrc.filter(x => x.enabled).length,
+      totalEnabled: newAll.filter(x => x.enabled).length
+    })
     this._saveCache(newAll, this.data.filterOptions || {}, this.data.lastSync)
     if (!cloud.isCloudReady()) {
       wx.showToast({ title: '本地模式不支持云端同步', icon: 'none' })
       return
     }
     try {
-      // 单套也走批量动作（items 长度 1），一次往返；部分失败时 failed 带原因
-      const r = await cloudStore.setSourcesEnabled([{ subject, original, scope }], checked)
+      // 单套也走批量动作：同组每个 scope 各提交一条，一次往返；部分失败时 failed 带原因
+      const items = scopes.map(sc => ({ subject, original, scope: sc }))
+      const r = await cloudStore.setSourcesEnabled(items, checked)
       if (r && r.failed && r.failed.length) throw new Error(r.failed[0].message || '设置失败')
+      // 记录涉及科目，首页据此精准重卷该科未开始的任务（新启用试卷要能立刻出题）
+      cloudStore.markSourcesChangedSubjects([subject])
     } catch (err) {
       const rollback = (list) => list.map(x => same(x) ? Object.assign({}, x, { enabled: !checked }) : x)
       const rollbackAll = rollback(this.data.allSources)
@@ -481,7 +534,8 @@ Page({
       return
     }
     this._bulkBusy = true
-    const keyOf = (x) => x.subject + '|' + x.original + '|' + (x.scope || 'user')
+    // 合并后按 subject+original 定位（不再带 scope），与 onToggle 口径一致
+    const keyOf = (x) => x.subject + '|' + x.original
     const tKeys = {}
     targets.forEach(x => { tKeys[keyOf(x)] = true })
     const patchList = (list, val) => list.map(x => tKeys[keyOf(x)] ? Object.assign({}, x, { enabled: val }) : x)
@@ -499,8 +553,13 @@ Page({
     let failed = []
     let callErr = null
     try {
-      const r = await cloudStore.setSourcesEnabled(
-        targets.map(x => ({ subject: x.subject, original: x.original, scope: x.scope || 'user' })), checked)
+      // 每组展开成其所有 scope 提交（system + user 都要切），保证系统题库那份同步生效
+      const items = []
+      targets.forEach(x => {
+        const scs = x.scopes || [x.scope || 'user']
+        scs.forEach(sc => items.push({ subject: x.subject, original: x.original, scope: sc }))
+      })
+      const r = await cloudStore.setSourcesEnabled(items, checked)
       failed = (r && r.failed) || []
     } catch (err) {
       callErr = err
@@ -508,11 +567,22 @@ Page({
     }
     wx.hideLoading()
     if (failed.length) {
-      // 失败组单独回滚（其余已同步成功的不受影响）；failed 回显原始 subject/original/scope，keyOf 口径一致
+      // 失败组单独回滚（其余已同步成功的不受影响）。failed 回显 {subject,original,scope}，
+      // keyOf 只取 subject|original，与合并后口径一致：同组任一 scope 失败则整组回滚显示。
       const fKeys = {}
       failed.forEach(x => { fKeys[keyOf(x)] = true })
       const rb = (list) => list.map(x => fKeys[keyOf(x)] ? Object.assign({}, x, { enabled: !checked }) : x)
       applyState(rb(this.data.sources), rb(this.data.allSources))
+    }
+    if (!callErr) {
+      // 记录涉及科目（去重），首页据此精准重卷未开始的任务，让启停结果立即反映到分科打卡
+      const changedSubjects = Array.from(new Set(targets.map(x => x.subject)))
+      cloudStore.markSourcesChangedSubjects(changedSubjects)
+      // 以云端权威数据复核一次：全选/全不选只作用于当前筛选可见列表且为本地乐观更新；
+      // 合并后同组两个 scope 还可能出现「一个成功一个失败」的部分状态，本地无法判定。
+      // 复核确保表头「已启用 N 套」与服务器真实状态一致（旧缓存/其它端改动同理）。
+      this.setData({ lastSync: 0 })
+      this.refresh()
     }
     this._bulkBusy = false
     const okN = targets.length - failed.length
@@ -562,15 +632,16 @@ Page({
   async onSource(e) {
     const subject = e.currentTarget.dataset.subject
     const original = e.currentTarget.dataset.original
-    const scope = e.currentTarget.dataset.scope || 'user'
     if (!original) return
     if (!cloud.isCloudReady()) {
       wx.showToast({ title: '需云开发才能查看云端试卷', icon: 'none' })
       return
     }
+    // 合并后一条 = 一份试卷的全部 scope；传空 scope 让云端加载 subject+original 下所有题，
+    // 否则只会看到「系统题库」或「我的题库」其中一半。
     wx.showLoading({ title: '加载试卷…' })
     try {
-      const r = await cloudStore.loadSource(subject, original, scope)
+      const r = await cloudStore.loadSource(subject, original, '')
       wx.hideLoading()
       store.openPaperForEdit(store.getState(), Object.assign({}, r.paper, { status: 'confirmed' }), r.questions || [])
       wx.navigateTo({ url: '/pages/check/check' })

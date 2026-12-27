@@ -165,40 +165,12 @@
       <button hover-class="press-hover" class="btn ghost mini" style="margin-top:18rpx" bindtap="loadLibrary">🔄 刷新试卷列表</button>
     </block>
 
-    <!-- 题库批量导入：仅拍照 / PDF / Excel 三种方式 -->
+    <!-- 题库批量导入：Excel 方式（纯表格解析，不涉及识别服务） -->
     <block wx:else>
       <view wx:if="{{bootstrapped}}" class="notice">✅ 你已成为首位管理员（已写入 zx_admins 表）。</view>
 
-      <!-- 默认学科：拍照/PDF 识别时给 AI 的学科提示，Excel 以表内 subject 列为准 -->
-      <view class="card subj-card">
-        <view class="subj-line">
-          <text class="subj-label">默认学科</text>
-          <text class="subj-note">拍照 / PDF 识别的学科提示，可提升题型判断准确度</text>
-        </view>
-        <view class="subj-quick">
-          <view wx:for="{{subjects}}" wx:key="*this" class="subj-q {{subject === item ? 'on' : ''}}" data-s="{{item}}" bindtap="onSubjectTap">{{item}}</view>
-        </view>
-      </view>
-
-      <!-- 三种导入方式：纵向全宽卡片，窄屏也不会裁切 -->
-      <view class="sec-t">选择导入方式</view>
+      <view class="sec-t">导入方式</view>
       <view class="import-list">
-        <view class="import-item pressable-sm {{importing ? 'disabled' : ''}}" bindtap="chooseImage">
-          <view class="ii-ic ic-cam">📷</view>
-          <view class="ii-body">
-            <view class="ii-t">拍照导入</view>
-            <view class="ii-d">拍摄试卷或相册选图，AI 识别后逐题校对</view>
-          </view>
-          <view class="ii-arrow">›</view>
-        </view>
-        <view class="import-item pressable-sm {{importing ? 'disabled' : ''}}" bindtap="choosePdf">
-          <view class="ii-ic ic-pdf">📄</view>
-          <view class="ii-body">
-            <view class="ii-t">PDF 导入</view>
-            <view class="ii-d">从微信选择 PDF 文件，AI 识别后逐题校对</view>
-          </view>
-          <view class="ii-arrow">›</view>
-        </view>
         <view class="import-item pressable-sm {{importing ? 'disabled' : ''}}" bindtap="chooseExcel">
           <view class="ii-ic ic-xls">📊</view>
           <view class="ii-body">

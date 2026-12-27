@@ -21,8 +21,7 @@
     "pages/feedback/feedback",
     "pages/adminconsole/adminconsole",
     "pages/atlas/atlas",
-    "pages/planetdetail/planetdetail",
-    "pages/crop/crop"
+    "pages/planetdetail/planetdetail"
   ],
   "window": {
     "navigationBarBackgroundColor": "#1E293B",

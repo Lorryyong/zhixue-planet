@@ -521,6 +521,15 @@ exports.main = async (event) => {
       return aliases.some(function (a) { return s === a || s.indexOf(a) >= 0 })
     }
 
+    // ===== 0) 全部 active 错题（提前查询，供任务复用校验与错题队列共用）=====
+    // 【错题不受试卷启停限制】停用的试卷里若仍留有 active 错题，这些题在任务复用校验里
+    // 不能被当作「停用题」作废，否则每次进首页都会反复重卷。
+    const wrongAllRes = await db.from('zx_wrongbook')
+      .select('*').eq('student_id', studentId).eq('status', 'active').limit(500)
+    const wrongAllRows = wrongAllRes.data || []
+    const activeWrongIds = {}
+    wrongAllRows.forEach(function (w) { activeWrongIds[w.question_id] = true })
+
     // ===== 1) 当天该科已有任务：题数达标(≥10)才复用；不足则重新组卷并覆盖，修复早期只组到 1 题的历史任务 =====
     let existingTask = null
     const exist = await db.from('zx_daily_tasks')
@@ -545,7 +554,11 @@ exports.main = async (event) => {
         const qRes = await db.from('zx_questions').select('id,enabled,stem').eq('student_id', studentId).in('id', oldIds)
         const qMap = {}
         ;((qRes && qRes.data) || []).forEach(function (q) { qMap[q.id] = q })
-        stillEnabled = oldIds.every(function (id) { return qMap[id] && qMap[id].enabled !== false })
+        // 【错题不受试卷启停限制】停用的题若是 active 错题则允许复用（不算失效）；
+        // 只有「停用的非错题」才作废任务重卷，避免含停用错题的任务被反复重组。
+        stillEnabled = oldIds.every(function (id) {
+          return qMap[id] && (qMap[id].enabled !== false || !!activeWrongIds[id])
+        })
         // 旧逻辑组出的任务可能含同题干副本（一题出现两次）：发现重复题干就作废重卷
         if (stillEnabled) {
           const stemSeen = new Set()
@@ -583,22 +596,26 @@ exports.main = async (event) => {
     // 题池只拉组卷必需的轻字段（排序/去重/隔离），选中后再按 id 补全题目全文，避免每次组卷传输全库
     const poolRes = await db.from('zx_questions').select('id,subject,stem,knowledge_tags,enabled').eq('student_id', studentId).eq('confirmed', true).limit(1000)
     const allConfirmed = poolRes.data || []
-    // enabled=false 视为停用；默认 true 兼容老数据 null/undefined
-    const pool = allConfirmed.filter(function (q) { return q.enabled !== false && subjMatch(q.subject, wantSubject) })
+    // 【错题不受试卷启停限制】本科目全部已确认题（不限 enabled）：到期错题从这里取。
+    // 试卷启停只影响「新题池」——停用试卷的题不进新题池，但它的到期错题仍要能重刷。
+    const subjectAll = allConfirmed.filter(function (q) { return subjMatch(q.subject, wantSubject) })
+    const subjectAllIds = new Set(subjectAll.map(function (q) { return q.id }))
+    const subjectAllMap = {}
+    subjectAll.forEach(function (q) { subjectAllMap[q.id] = q })
+    // enabled=false 视为停用；默认 true 兼容老数据 null/undefined（仅约束新题池）
+    const pool = subjectAll.filter(function (q) { return q.enabled !== false })
     const poolIds = new Set(pool.map(function (q) { return q.id }))
     const poolMap = {}
     pool.forEach(function (q) { poolMap[q.id] = q })
 
     // ===== 3) 艾宾浩斯到期错题：active + 到期(next_review_at<=now)，按到期时间升序，最多 WRONG_CAP 道 =====
     // 同时取全部 active 错题 id，用于准确统计任务里「有几道是错题」（含未到期错题，口径与首页一致）
-    const wrongAllRes = await db.from('zx_wrongbook')
-      .select('*').eq('student_id', studentId).eq('status', 'active').limit(500)
-    const wrongAllRows = wrongAllRes.data || []
-    const activeWrongIds = {}
-    wrongAllRows.forEach(function (w) { activeWrongIds[w.question_id] = true })
+    // 【错题不受试卷启停限制】错题按 subjectAllIds（本科目全部已确认题）过滤，不再用 poolIds（仅启用题）：
+    // 试卷停用后该科到期错题仍进打卡队列；只有「新题」受启停限制。
+    // （wrongAllRows / activeWrongIds 已在流程开头 ===== 0) ===== 统一查询）
     const nowMs = Date.now()
     const wrongs = wrongAllRows
-      .filter(function (w) { return poolIds.has(w.question_id) })
+      .filter(function (w) { return subjectAllIds.has(w.question_id) })
       .filter(function (w) { return !w.next_review_at || new Date(w.next_review_at).getTime() <= nowMs })
       // 【今日已刷去重】今天已答过的错题不再进首页打卡队列（错题本/首页/同类统一记账）
       .filter(function (w) { return !reviewedQids.has(String(w.question_id)) })
@@ -663,7 +680,8 @@ exports.main = async (event) => {
     const tagCount = {}
     const TAG_CAP = 2
     for (const qid of wrongQids) {
-      const q = poolMap[qid]
+      // 从全量本科目题取（错答题可能来自已停用试卷，不在 poolMap 里）——错题不受启停限制
+      const q = subjectAllMap[qid] || poolMap[qid]
       if (q && !seen.has(q.id) && !seenStems.has(stemKey(q))) {
         picked.push(q); seen.add(q.id); seenStems.add(stemKey(q))
         parseArr(q.knowledge_tags).forEach(function (t) { tagCount[t] = (tagCount[t] || 0) + 1 })

@@ -307,9 +307,9 @@ function setPreferredSubject(s) {
   try { wx.setStorageSync(SUBJECT_KEY, s || '综合') } catch (e) {}
 }
 
-// 提交单题作答：云端权威批改（客观题自动 / 主观题 AI，失败可自评），回写快照与反馈
+// 提交单题作答：云端权威批改（客观题自动 / 主观题学生自评），回写快照与反馈
 // answer: 单选=下标数字, 多选=下标数组, 填空=文本数组, 主观题=文本
-// selfGrade: 主观题 AI 不可用时的自评结果（true=答对）
+// selfGrade: 主观题的自评结果（true=答对）
 // opts.review=true：快速复习模式——云端走同一主管线（review 标记、无 taskId），
 // 结果写入 reviewSession 而非 dailyTask，其余（增量合并/养成同步）完全一致。
 // opts.similar=true：【P1】练同类题模式——同为隔离落账（similar 标记），结果写 similarSession。
@@ -332,7 +332,7 @@ async function submitAnswerImpl(qid, answer, selfGrade, opts) {
   const r = await cloud.call('submitAnswer', payload)
   if (!r || r.code !== 0) throw new Error((r && r.message) || '云端批改失败')
 
-  // 主观题 AI 不可用 → 需要学生自评：直接返回，不写掌握度/进度
+  // 主观题需学生自评：直接返回，不写掌握度/进度
   if (r.needSelfGrade) {
     return { needSelfGrade: true, reference: r.reference, scoring_points: r.scoring_points, maxScore: r.maxScore, q, fromCloud: true }
   }
@@ -368,7 +368,6 @@ async function submitAnswerImpl(qid, answer, selfGrade, opts) {
     sess.results = sess.results || []
     const rec = { qid, answer, sel: Array.isArray(answer) ? answer : answer, correct, deltas,
       gradedBy: r.gradedBy, score: r.score, maxScore: r.maxScore, aiComment: r.aiComment,
-      // 【P4】AI 错因建议（仅主观题 AI 判分答错时有）：页面据此预选错因并标注「AI 猜测」
       errorSuggestion: r.errorSuggestion || '' }
     const exist = sess.results.findIndex(x => x.qid === qid)
     if (exist >= 0) sess.results[exist] = rec
@@ -408,7 +407,7 @@ function submitAnswer(qid, answer, selfGrade, opts) {
  * 把「待云端」的先行结果写进 dailyTask.results（pending 标记），供答题页立即展示反馈；
  * 云端落账返回后 submitAnswerImpl 会以权威结果覆盖同一条记录（按 qid 替换），不一致时以云端为准。
  * 只判对错、不碰能量：能量数字一律等云端 granted 回来后才累加（硬边界）。
- * 主观题返回 null（维持等 AI/自评的原流程）。 */
+ * 主观题返回 null（维持等学生自评的原流程）。 */
 function preJudge(qid, answer, opts) {
   const s = store.getState()
   const q = s.questions.find(x => x.id === qid)
@@ -434,8 +433,8 @@ function preJudge(qid, answer, opts) {
   return { correct, q }
 }
 
-// P0-1 错因自选：把某道错题的错因改为学生自选四分类（云端落库 + 本地缓存同步）
-// 【P4】source 明示来源：'self'（默认，学生点选）/ 'ai'（学生确认 AI 预填建议、未改动）；
+// 错因自选：把某道错题的错因改为学生自选四分类（云端落库 + 本地缓存同步）
+// source 为来源标记：'self'（默认，学生点选）；旧历史数据可能带 'ai'（已不再产生，保留兼容）。
 // 云端校验取值后落库，本地缓存同步以云端回执的 source 为准。
 async function setErrorType(qid, errorType, source) {
   const src = source === 'ai' ? 'ai' : 'self'
@@ -553,10 +552,10 @@ async function composeSimilar(questionId) {
 /* ============ 图片体积治理 + 报错人性化（P3 真机故障修复，整卷/P3 共用） ============
  * wx.cloud.callFunction 入参上限 1MB：相机原图 3–8MB、base64 再胀 1/3，直传必被 SDK
  * 在客户端拦下（data exceed max size），请求根本到不了云函数——2026-11-29 真机实报。
- * prepareImageForAi：小图直用、大图阶梯压缩，每档实测 base64 长度达标才发；
- * friendlyAiError：SDK/网络原始报错映射成人话（原文只进 console），云端业务文案直传。 */
-const AI_IMG_B64_BUDGET = 850000 // base64 字符上限：≈637KB 二进制，JSON 总量距 1MB 上限留 ≥19% 余量（放宽以保留更多画质）
-const AI_IMG_RAW_SKIP = 500 * 1024 // 原图 ≤500KB 不压缩直用（base64 ≤683K 字符，仍在预算内）
+ * prepareImageForUpload：小图直用、大图阶梯压缩，每档实测 base64 长度达标才发；
+ * friendlyCloudError：SDK/网络原始报错映射成人话（原文只进 console），云端业务文案直传。 */
+const IMG_B64_BUDGET = 850000 // base64 字符上限：≈637KB 二进制，JSON 总量距 1MB 上限留 ≥19% 余量（放宽以保留更多画质）
+const IMG_RAW_SKIP = 500 * 1024 // 原图 ≤500KB 不压缩直用（base64 ≤683K 字符，仍在预算内）
 
 function fileSizeOf(filePath) {
   return new Promise(resolve => {
@@ -601,7 +600,7 @@ function canvasResizeOnce(src, maxEdge, quality) {
 }
 
 // 原生 wx.compressImage 压一档；【注意】真机上常"success 却几乎没压"，故调用方必须实测 base64
-// 长度，不能只看它 success。这里只负责产出候选路径，是否达标由 prepareImageForAi 判定。
+// 长度，不能只看它 success。这里只负责产出候选路径，是否达标由 prepareImageForUpload 判定。
 function compressWxOnce(src, maxEdge, quality) {
   return new Promise(resolve => {
     if (!wx.compressImage || !wx.getImageInfo) { resolve(''); return }
@@ -629,17 +628,17 @@ function compressWxOnce(src, maxEdge, quality) {
 async function b64WithinBudget(p) {
   if (!p) return { b64: '', ok: false }
   const b64 = await readFileBase64(p)
-  return { b64: b64 || '', ok: !!(b64 && b64.length <= AI_IMG_B64_BUDGET) }
+  return { b64: b64 || '', ok: !!(b64 && b64.length <= IMG_B64_BUDGET) }
 }
 
-// 备好一张可直传 AI 的图：返回 { b64, mimeType }；压不进预算/读不到文件抛人话错误。
+// 备好一张符合上传体积的图：返回 { b64, mimeType }；压不进预算/读不到文件抛人话错误。
 // 铁律：wx.compressImage 真机常"success 但没压"，所以每条候选路径都实测 base64 长度才采信。
 // 每档同时试离屏 canvas（确定性缩小）和 wx.compressImage（可能不生效），谁先达标用谁。
-async function prepareImageForAi(filePath) {
+async function prepareImageForUpload(filePath) {
   if (!filePath) throw new Error('没有收到照片，请重新拍摄')
   const rawMime = /\.png$/i.test(String(filePath)) ? 'image/png' : 'image/jpeg'
   const size = await fileSizeOf(filePath)
-  if (size > 0 && size <= AI_IMG_RAW_SKIP) {
+  if (size > 0 && size <= IMG_RAW_SKIP) {
     const r = await b64WithinBudget(filePath)
     if (r.ok) return { b64: r.b64, mimeType: rawMime }
   }
@@ -659,15 +658,15 @@ async function prepareImageForAi(filePath) {
   }
   // 全部未达标：若原图本身在预算内仍可用
   const raw = await readFileBase64(filePath)
-  if (raw && raw.length <= AI_IMG_B64_BUDGET) return { b64: raw, mimeType: rawMime }
+  if (raw && raw.length <= IMG_B64_BUDGET) return { b64: raw, mimeType: rawMime }
   if (!raw) throw new Error('照片读取失败，请重新拍摄')
   const kb = Math.round(Math.min(smallest, raw.length) / 1024)
-  console.warn('[图片压缩] 全部未达标，最小约 ' + kb + 'KB，预算 ' + Math.round(AI_IMG_B64_BUDGET / 1024) + 'KB')
-  throw new Error('照片压缩后仍约 ' + kb + 'KB（上限 ' + Math.round(AI_IMG_B64_BUDGET / 1024) + 'KB），请对准单独一道题、避开整页密集文字，再重拍一张')
+  console.warn('[图片压缩] 全部未达标，最小约 ' + kb + 'KB，预算 ' + Math.round(IMG_B64_BUDGET / 1024) + 'KB')
+  throw new Error('照片压缩后仍约 ' + kb + 'KB（上限 ' + Math.round(IMG_B64_BUDGET / 1024) + 'KB），请对准单独一道题、避开整页密集文字，再重拍一张')
 }
 
 // SDK/网络原始报错 → 人话；云端业务文案（中文）原样直传，原始错误由调用方打 console
-function friendlyAiError(e, fallback) {
+function friendlyCloudError(e, fallback) {
   const raw = (e && e.message) || ''
   if (/exceed max size/i.test(raw)) return '照片仍有点大，请对准单独一道题、避免拍入整页，再重拍一张'
   if (/timeout|timed out/i.test(raw)) return '识别超时，网络可能不稳定，请重试'
@@ -694,7 +693,7 @@ async function recognizeSingleWrong(filePath, subject) {
       })
     } else {
       // 兜底：云存储不可用时压缩走 base64（真机可能仍报 exceed max size，仅作最后退路）
-      const img = await prepareImageForAi(filePath)
+      const img = await prepareImageForUpload(filePath)
       r = await cloud.call('recognize', {
         action: 'extractOne',
         imageBase64: 'data:' + img.mimeType + ';base64,' + img.b64,
@@ -703,7 +702,7 @@ async function recognizeSingleWrong(filePath, subject) {
     }
   } catch (e) {
     console.warn('[recognizeSingleWrong] 识别调用失败：', e && (e.message || e))
-    throw new Error(friendlyAiError(e, '识别失败，请换一张更清晰的照片重试'))
+    throw new Error(friendlyCloudError(e, '识别失败，请换一张更清晰的照片重试'))
   }
   if (!r || r.code !== 0) throw new Error((r && r.message) || '识别失败，请换一张更清晰的照片重试')
   if (!r.question || !r.question.stem) throw new Error('没有识别出题目，请对准一道题重新拍')
@@ -717,7 +716,7 @@ async function addWrongQuestion(question) {
     r = await cloud.call('recognize', { action: 'addWrongQuestion', question })
   } catch (e) {
     console.warn('[addWrongQuestion] 入库调用失败：', e && (e.message || e))
-    throw new Error(friendlyAiError(e, '加入错题本失败，请重试'))
+    throw new Error(friendlyCloudError(e, '加入错题本失败，请重试'))
   }
   if (!r || r.code !== 0) throw new Error((r && r.message) || '加入错题本失败')
   if (r.question) cacheQuestions([r.question])
@@ -725,7 +724,7 @@ async function addWrongQuestion(question) {
   return r
 }
 
-// 读取本地文件为 base64（AI 视觉识别用；小程序跨环境无法共享 wx.cloud 文件，改走 base64）
+// 读取本地文件为 base64（Excel 导入等需要；小程序跨环境无法共享 wx.cloud 文件时走 base64）
 function readFileBase64(filePath) {
   return new Promise(resolve => {
     if (!filePath || !wx.getFileSystemManager) { resolve(''); return }
@@ -802,7 +801,7 @@ async function recognize(filePath, fileName, subject, asSystem) {
         mimeType = /\.png$/i.test(String(filePath)) ? 'image/png' : 'image/jpeg'
       } else {
         // 兜底：云存储不可用时压缩走 base64
-        const img = await prepareImageForAi(filePath)
+        const img = await prepareImageForUpload(filePath)
         imageBase64 = 'data:' + img.mimeType + ';base64,' + img.b64
         mimeType = img.mimeType
       }
@@ -817,7 +816,7 @@ async function recognize(filePath, fileName, subject, asSystem) {
     })
   } catch (e) {
     console.warn('[recognize] 云端识别调用失败：', e && (e.message || e))
-    const fe = new Error(friendlyAiError(e, '云端识别失败'))
+    const fe = new Error(friendlyCloudError(e, '云端识别失败'))
     if (e && e.code) fe.code = e.code
     throw fe
   }
@@ -935,7 +934,34 @@ async function setSourcesEnabled(items, enabled) {
   await auth.ensureStudentId()
   const r = await cloud.call('recognize', { action: 'setSourcesEnabled', items, enabled })
   if (!r || r.code !== 0) throw new Error((r && r.message) || '设置启用状态失败')
+  // 试卷启停成功：打时间戳。首页据此让「未开始」的旧任务失效并重卷，
+  // 否则启用新试卷后切回首页仍显示旧任务（如英语科仍只有 1 道错题）。
+  markSourcesChanged()
   return r
+}
+
+// ===== 试卷配置变更戳：跨页通知首页「启停变了，需要重卷未开始的任务」=====
+// 用本地 storage 时间戳，试卷中心写、首页消费。仅本机即时生效（换设备由云端看板对账兜底）。
+const SOURCES_CHANGED_KEY = 'zx_sources_changed_v1'
+function markSourcesChanged() {
+  try { wx.setStorageSync(SOURCES_CHANGED_KEY, Date.now()) } catch (e) {}
+}
+// 读取并清除变更戳；返回 {changed, subjects}。subjects 为最近一次变更涉及的科目（可空）。
+// changed 仅在标记存在且未过期(30 分钟内)时为 true，避免很久以前的变更反复触发重卷。
+function consumeSourcesChanged() {
+  let ts = 0
+  try { ts = Number(wx.getStorageSync(SOURCES_CHANGED_KEY)) || 0 } catch (e) {}
+  if (!ts) return { changed: false, subjects: [] }
+  try { wx.removeStorageSync(SOURCES_CHANGED_KEY) } catch (e) {}
+  const changed = (Date.now() - ts) < 30 * 60 * 1000
+  let subjects = []
+  try { subjects = wx.getStorageSync(SOURCES_CHANGED_KEY + '_subjects') || [] } catch (e) {}
+  try { wx.removeStorageSync(SOURCES_CHANGED_KEY + '_subjects') } catch (e) {}
+  return { changed, subjects: Array.isArray(subjects) ? subjects : [] }
+}
+// 记录本次启停涉及的科目，供首页精准重卷（不做全科目盲重卷）
+function markSourcesChangedSubjects(subjects) {
+  try { wx.setStorageSync(SOURCES_CHANGED_KEY + '_subjects', subjects || []) } catch (e) {}
 }
 
 // 加载某个「来源 + 学科」下的全部题目（点击试卷进入查看/编辑）
@@ -1041,10 +1067,11 @@ module.exports = {
   STUDENT_ID, getStudentId,
   composeTask, todayBoard, getBoard, submitAnswer, preJudge, applyDeltas, setErrorType, reviewAnswer, reviewSubjects, fetchReviewQueue, reviewQueue, composeSimilar, recognizeSingleWrong, addWrongQuestion, recognize, importExcel, confirmPaper, updateQuestion, loadPaper,
   listSources, setSourcesEnabled, loadSource,
+  markSourcesChanged, consumeSourcesChanged, markSourcesChangedSubjects,
   deleteQuestion, deleteSource, listAllSources, listGroupQuestions, promoteSourceToSystem,
   submitFeedback, listFeedback, handleFeedback,
   getPreferredSubject, setPreferredSubject,
   cacheQuestions, cacheTask, cacheSnapshots, markTaskDone,
   // 内部助手（供离线测试断言体积治理与报错映射）
-  _test: { prepareImageForAi, friendlyAiError, AI_IMG_B64_BUDGET, AI_IMG_RAW_SKIP }
+  _test: { prepareImageForUpload, friendlyCloudError, IMG_B64_BUDGET, IMG_RAW_SKIP }
 }

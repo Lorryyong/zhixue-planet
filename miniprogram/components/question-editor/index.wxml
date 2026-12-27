@@ -48,7 +48,7 @@
         <textarea class="inp" value="{{eAnswerText}}" bindinput="onAnswerText" auto-height maxlength="2000" placeholder="参考答案或解题过程" />
       </view>
       <view class="field">
-        <view class="lb">评分要点（要点 + 分值，AI 按此判分）</view>
+        <view class="lb">评分要点（要点 + 分值，供自评参考）</view>
         <view wx:for="{{ePoints}}" wx:key="index" class="pt-edit">
           <input class="inp pt-name" value="{{item.point}}" data-idx="{{index}}" data-field="point" bindinput="onPoint" placeholder="要点" />
           <input class="inp pt-score" value="{{item.score}}" data-idx="{{index}}" data-field="score" bindinput="onPoint" placeholder="分" />

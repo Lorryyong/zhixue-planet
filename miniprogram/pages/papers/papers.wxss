@@ -37,11 +37,11 @@
 /* 筛选弹层 */
 .mask{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(15,23,42,.5);z-index:50;display:flex;align-items:flex-end}
 .sheet{background: var(--card);width:100%;border-radius:24rpx 24rpx 0 0;padding:32rpx 30rpx 26rpx;box-sizing:border-box;max-height:86vh;overflow-y:auto}
-/* 筛选弹层专用：flex 列布局，标题与底部按钮固定，中间 scroll-view 滚动。
-   高度链：.mask(定高 flex) → .filter-sheet(max-height:86vh, flex 列) →
-   .sheet-scroll(flex:1 + height:0，显式高度) → 内容 + .sheet-pad 底部留白 */
-.filter-sheet{display:flex;flex-direction:column;overflow:hidden}
-.sheet-scroll{flex:1;height:0;min-height:0;width:100%}
+/* 筛选弹层：与 .meta-sheet 完全同构——单一 scroll-view 直接当面板 + 明确 height。
+   历史坑：曾用「view(flex 列) 内嵌 scroll-view(flex:1;height:0)」结构，真机上高度链
+   断裂导致内容塌陷、面板看不见（遮罩变黑但筛选项全无）。改为同构后不再依赖 flex 高度链。
+   sheet-in 的 translateY 动画在单一 scroll-view 上正常（meta-sheet 已验证）。 */
+.filter-sheet{height:80vh;max-height:80vh;overflow:hidden}
 .sheet-pad{height:10rpx}
 .sheet-t{font-size:32rpx;font-weight:800;color:var(--ink);margin-bottom:8rpx}
 .fgroup{padding:18rpx 0 4rpx;border-bottom:2rpx solid var(--line)}

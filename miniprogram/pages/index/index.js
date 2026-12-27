@@ -398,6 +398,9 @@ Page({
       // 【今日已刷去重】当前科若是「刷题前」生成的旧任务（未开始且含今日已答题），
       // 主动重卷一次：云端会排除今日已刷题并用其它题补齐，显示与队列一并自洽。
       this._rebuildIfReviewed(this.data.subject)
+      // 【试卷启停后即时刷新】试卷中心改了启用状态会打变更戳；这里消费它，
+      // 把涉及科目中「未开始」的旧任务作废并重卷，使分科打卡题数立刻跟上（如新启用英语→出新题）。
+      this._rebuildAfterSourcesChange()
       this._ensureSubject(this.data.subject)
       // 顺手预热试卷列表（写原始聚合缓存）：等用户点进试卷页时可直接秒显
       if (!this._prefetchedPapers) {
@@ -743,6 +746,66 @@ Page({
       this._rebuilding[subject] = false
       wx.hideLoading()
     })
+  },
+
+  // 【试卷启停后即时刷新】试卷中心改了试卷启用状态会打变更戳并记下涉及科目。
+  // 首页回到时消费该戳：把涉及科目里「未开始」的旧任务作废，强制重新组卷。
+  // 只动未开始(idx=0且无作答)的任务，进行中/已完成的一律不打断；同类去重/已刷排除仍由云端负责。
+  _rebuildAfterSourcesChange() {
+    if (!cloud.isCloudReady()) return
+    let info
+    try { info = cloudStore.consumeSourcesChanged() } catch (e) { return }
+    if (!info || !info.changed) return
+    // 无科目记录时退回当前科，保证至少当前看到的卡片会刷新
+    let subjects = (info.subjects || []).slice()
+    if (!subjects.length && this.data.subject) subjects = [this.data.subject]
+    if (!subjects.length) return
+
+    // 【v1.9.89 修复】卡片题数取自「云端看板快照」(board)，不是本地 dailyTask。
+    // 旧判定用 t.subject === subj 找目标科，但 dailyTask 一次只存一科：用户停在生物卡、
+    // dailyTask 却是别的科时，生物被漏掉 → 看板旧快照(fresh=4)不刷新。改为以看板快照判定：
+    // 该科「有题且未开始」(status!=done && done==0) 就必须按最新启停重算题数快照；
+    // 已开始/完成的一律不碰，保护答题进度。
+    const board = cloudStore.getBoard()
+    const bmap = (board && board.subjects) || {}
+    const rebuildTargets = subjects.filter(subj => {
+      const entry = bmap[subj]
+      if (!entry) return false                                              // 看板无该科任务，无需重卷
+      if (entry.status === 'done' || (Number(entry.done) || 0) > 0) return false // 已开始/完成：保护进度
+      return (Number(entry.count) || 0) > 0                                 // 有题但未开始 → 重算快照
+    })
+    if (!rebuildTargets.length) return
+
+    this._rebuilding = this._rebuilding || {}
+    // composeTask 会把本地 dailyTask 切到被调用的科；把当前展示科排到最后重卷，
+    // 保证结束后本地 dailyTask 与用户正在看的卡片一致（避免串科）。
+    const cur = this.data.subject
+    rebuildTargets.sort((a, b) => (a === cur ? 1 : b === cur ? -1 : 0))
+
+    const runOne = (i) => {
+      if (i >= rebuildTargets.length) {
+        wx.hideLoading()
+        this._renderHome()   // 各科快照已由 composeTask 更新，统一重渲染
+        return
+      }
+      const subj = rebuildTargets[i]
+      if (this._rebuilding[subj]) { runOne(i + 1); return }
+      this._rebuilding[subj] = true
+      // 作废该科未开始的旧本地任务（无进度可丢），避免残留旧题
+      const s = store.getState()
+      if (s.dailyTask && (s.dailyTask.subject || '综合') === subj &&
+          (s.dailyTask.idx || 0) === 0 && !(s.dailyTask.results || []).length) {
+        s.dailyTask = null
+        store.saveState(s)
+      }
+      // 成功：boardApplyTask 更新该科看板快照；失败(如全停后无题)：保留旧快照，继续下一科
+      cloudStore.composeTask(subj).catch(() => {}).then(() => {
+        this._rebuilding[subj] = false
+        runOne(i + 1)
+      })
+    }
+    wx.showLoading({ title: '更新今日题目…' })
+    runOne(0)
   },
 
   // 当前科目还没有今日任务时后台组卷（不阻塞渲染，答题页进入时也会自检组卷）

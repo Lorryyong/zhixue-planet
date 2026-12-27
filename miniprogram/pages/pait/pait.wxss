@@ -23,6 +23,7 @@
 .sc-s{font-size:24rpx;color:rgba(255,248,234,.75);margin-top:10rpx;text-align:center;line-height:1.5}
 .sc-btn{width:168rpx;height:168rpx;border-radius:50%;background:var(--gold);margin-top:30rpx;display:flex;align-items:center;justify-content:center;box-shadow:0 12rpx 30rpx rgba(245,158,11,.45),0 0 0 10rpx rgba(245,158,11,.18)}
 .sc-ico{width:92rpx;height:92rpx}
+.manual-ic{font-size:88rpx;line-height:1;color:#3B2E12;font-weight:300}
 .sc-btn-t{font-size:26rpx;font-weight:700;color:#FDE68A;margin-top:18rpx}
 .sc-alt{font-size:25rpx;font-weight:600;color:#FFF8EA;background:rgba(255,255,255,.16);border-radius:999rpx;padding:13rpx 30rpx;margin-top:22rpx}
 

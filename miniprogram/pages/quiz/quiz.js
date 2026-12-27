@@ -14,10 +14,8 @@ Page({
     loading: true, combo: 0, shownEnergy: 0, cloudMode: false, makeupDate: '', selfClosing: false,
     // 微动画状态：qAnimCls 切题过渡类、floatEnergy 能量飘字（只显云端 granted）、comboPop 连对弹跳、burst 攻克星爆（P2-1）
     qAnimCls: '', floatEnergy: 0, comboPop: false, burst: false,
-    // P0-1 错因四分类（答错后点选，帮系统对症排复习）
+    // 错因四分类（答错后点选，帮系统对症排复习）
     errType: '',
-    // 【P4】AI 错因建议：主观题 AI 判分答错时预选并标注「AI 猜测」，确认前不落库
-    aiErrType: '', aiErrPending: false,
     errTypeOptions: [
       { v: 'knowledge', label: '知识性·没掌握' },
       { v: 'method', label: '方法性·思路错' },
@@ -173,10 +171,8 @@ Page({
       stem: q.stem, opts, blankCount,
       correctText,
       showFb: !!res, correct: res ? res.correct : false,
-      // 【P4】有 AI 错因建议时预选建议项（标注「AI 猜测」，确认才落库）；否则沿用错题本现有错因
-      errType: (res && !res.correct) ? (res.errorSuggestion || (function () { const w = s.wrongbook.find(x => x.questionId === q.id); const et = w ? (w.errorType || '') : ''; return et === 'concept' ? 'knowledge' : et })()) : '',
-      aiErrType: (res && !res.correct && res.errorSuggestion) ? res.errorSuggestion : '',
-      aiErrPending: !!(res && !res.correct && res.errorSuggestion),
+      // 错因沿用错题本现有值，学生可点选修改
+      errType: (res && !res.correct) ? (function () { const w = s.wrongbook.find(x => x.questionId === q.id); const et = w ? (w.errorType || '') : ''; return et === 'concept' ? 'knowledge' : et })() : '',
       gradedBy: res ? (res.gradedBy || 'auto') : '',
       aiComment: res ? (res.aiComment || '') : '',
       scoreText: (res && res.score != null && res.maxScore) ? (res.score + '/' + res.maxScore) : '',
@@ -288,7 +284,7 @@ Page({
     this.setData({ submitting: false })
     track.event('answer_submit', { q_type: this.data.qType, correct: !!(r && r.correct), fromCloud: this.data.cloudMode })
 
-    // 主观题 AI 不可用 → 弹自评对话框
+    // 主观题未自评 → 弹自评对话框
     if (r && r.needSelfGrade) {
       const pts = r.scoring_points || []
       this.setData({
@@ -404,18 +400,15 @@ Page({
     motion.animateNumber(this, 'shownEnergy', target)
   },
 
-  // P0-1：答错后点选错因（可选，不选保留系统推断）；云端落库，本地模式写本地错题本
-  // 【P4】AI 预选待确认：点中建议项本身 = 确认 AI 建议（source='ai'）；改选其他项 = 学生自选（'self'）
+  // 答错后点选错因（可选，不选保留系统推断）；云端落库，本地模式写本地错题本
   async pickErrorType(e) {
     const v = e.currentTarget.dataset.v
     if (!v) return
     const qid = this.data.currentQId
-    const aiPending = this.data.aiErrPending
-    const isAiConfirm = aiPending && v === this.data.aiErrType
-    if (!aiPending && v === this.data.errType) return
-    this.setData({ errType: v, aiErrPending: false })
+    if (v === this.data.errType) return
+    this.setData({ errType: v })
     if (this.data.cloudMode) {
-      try { await cloudStore.setErrorType(qid, v, isAiConfirm ? 'ai' : 'self') } catch (err) { /* 保存失败不打断答题 */ }
+      try { await cloudStore.setErrorType(qid, v, 'self') } catch (err) { /* 保存失败不打断答题 */ }
     } else {
       const s = store.getState()
       const w = s.wrongbook.find(x => x.questionId === qid)
@@ -469,7 +462,7 @@ Page({
     this.showNewBadges(r && r.newBadges)
   },
 
-  // 学生自评（AI 判分失败兜底；无得分点时用二值按钮）
+  // 学生自评（主观题无得分点时用二值按钮）
   async selfGrade(e) {
     const correct = e.currentTarget.dataset.v === '1'
     let r

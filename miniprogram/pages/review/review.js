@@ -1,6 +1,6 @@
 // 快速复习（2026-11-29 改造）：先选科目 → 逐道题按「打卡答题」同一形式复习。
 // 与旧版闪卡自评的区别：不再是看题→自评记住了/没记住，而是真实作答——
-// 客观题判对错、主观题 AI/自评，与打卡走云端同一主管线（submitAnswer review 模式）：
+// 客观题判对错、主观题学生自评，与打卡走云端同一主管线（submitAnswer review 模式）：
 // 掌握度、错题排期（FSRS/艾宾浩斯、攻克判定）、能量（+2/+30）口径与打卡完全一致，
 // 答题记录也计入学情统计；不推进每日任务、不影响连续打卡天数。
 const store = require('../../utils/store.js')
@@ -25,8 +25,6 @@ Page({
     mode: 'review',
     isSimilar: false,  // 【需求4】当前题是否为混入的系统同类题
     errType: '',
-    // 【P4】AI 错因建议：主观题 AI 判分答错时预选并标注「AI 猜测」，确认前不落库
-    aiErrType: '', aiErrPending: false,
     errTypeOptions: [
       { v: 'knowledge', label: '知识性·没掌握' },
       { v: 'method', label: '方法性·思路错' },
@@ -266,10 +264,8 @@ Page({
       isSubjective: m.family === 'subjective',
       stem: q.stem, opts, blankCount, correctText,
       showFb: !!res, correct: res ? res.correct : false,
-      // 【P4】有 AI 错因建议时预选建议项（标注「AI 猜测」，确认才落库）；否则沿用错题本现有错因
-      errType: (res && !res.correct) ? (res.errorSuggestion || (function () { const w = s.wrongbook.find(x => x.questionId === q.id); const et = w ? (w.errorType || '') : ''; return et === 'concept' ? 'knowledge' : et })()) : '',
-      aiErrType: (res && !res.correct && res.errorSuggestion) ? res.errorSuggestion : '',
-      aiErrPending: !!(res && !res.correct && res.errorSuggestion),
+      // 错因沿用错题本现有值，学生可点选修改
+      errType: (res && !res.correct) ? (function () { const w = s.wrongbook.find(x => x.questionId === q.id); const et = w ? (w.errorType || '') : ''; return et === 'concept' ? 'knowledge' : et })() : '',
       gradedBy: res ? (res.gradedBy || 'auto') : '',
       aiComment: res ? (res.aiComment || '') : '',
       scoreText: (res && res.score != null && res.maxScore) ? (res.score + '/' + res.maxScore) : '',
@@ -461,17 +457,9 @@ Page({
     const v = e.currentTarget.dataset.v
     if (!v) return
     const qid = this.data.currentQId
-    // 【P4】AI 预选待确认：点中建议项本身 = 确认 AI 建议（source='ai' 落库）；
-    // 改选其他项 = 学生自选（source='self'）。确认后「AI 猜测」标注消失。
-    if (this.data.aiErrPending) {
-      const isAiConfirm = v === this.data.aiErrType
-      this.setData({ errType: v, aiErrPending: false })
-      try { await cloudStore.setErrorType(qid, v, isAiConfirm ? 'ai' : 'self') } catch (err) { /* 保存失败不打断复习 */ }
-      return
-    }
     if (v === this.data.errType) return
     this.setData({ errType: v })
-    try { await cloudStore.setErrorType(qid, v) } catch (err) { /* 保存失败不打断复习 */ }
+    try { await cloudStore.setErrorType(qid, v, 'self') } catch (err) { /* 保存失败不打断复习 */ }
   },
 
   togglePoint(e) {

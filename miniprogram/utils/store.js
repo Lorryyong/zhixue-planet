@@ -231,11 +231,11 @@ function composeTask(s, subject) {
 function submitAnswer(s, qid, sel) {
   const q = s.questions.find(x => x.id === qid)
   const t = s.dailyTask
-  // 本地降级：客观题按题型判分；主观题无 AI，按「自评通过」处理（本地 Demo 不阻塞）
+  // 本地降级：客观题按题型判分；主观题按「自评通过」处理（本地 Demo 不阻塞）
   let correct
   const jr = qt.judgeObjective(q, sel)
   if (jr) correct = jr.correct
-  else correct = true // 主观题本地模式默认按已作答通过（云端模式走 AI / 自评）
+  else correct = true // 主观题本地模式默认按已作答通过（云端模式走学生自评）
   const deltas = q.tags.map(tag => ({ tag, d: updateMastery(s, tag, correct) }))
   s.gamification.energy += correct ? 2 : 0
   // 错题调度与云端同口径（P0-2 简化 FSRS）：stability/difficulty 递进，攻克判定不变
@@ -354,7 +354,7 @@ function loadSamplePaper(s) {
 function loadCloudPaper(s, questions, meta) {
   // 云函数 recognize 会返回云端 paperId（形如 p_xxx），保留它以便「确认入库」回调云端
   const pid = (meta && (meta.paperId || meta.id)) || ('p' + (s.papers.length + 1))
-  const title = (meta && meta.title) || 'AI 识别·云试卷'
+  const title = (meta && meta.title) || '导入试卷'
   const arr = (questions || []).map((q, i) => {
     const type = qt.normalizeType(q.q_type)
     const m = qt.meta(type)
@@ -473,7 +473,7 @@ function applyCloudGamification(s, g) {
 
 // 能量/积分规则说明（供积分说明页展示，与云端 submitAnswer 保持一致）
 const ENERGY_RULES = [
-  { icon: '✅', title: '答对一道题', delta: '+2', desc: '客观题自动判分 / 主观题经 AI 或自评通过' },
+  { icon: '✅', title: '答对一道题', delta: '+2', desc: '客观题自动判分 / 主观题自评通过后得分' },
   { icon: '🎯', title: '完成每日打卡', delta: '+20', desc: '当天该科 10 题作答完毕' },
   { icon: '📕', title: '攻克一道错题', delta: '+30', desc: '错题按 1/3/7 天复习连续答对后攻克' }
 ]
