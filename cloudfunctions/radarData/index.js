@@ -1,7 +1,7 @@
 /**
  * 云函数 radarData —— 学情画像数据（按学科动态）
  *
- * 身份仅认微信注入的 openid。返回：
+ * 身份为微信注入 openid 或 apiGateway 签名注入身份（identity.js）。返回：
  *   - subjects：出现过的学科列表（含「综合」）
  *   - mastery ：[{ id, name, score, subject }]，knowledge_id 即知识点名
  *   - bookMap ：{ 知识点名: 课本册次 }，来自题目 knowledge_points 的人工/推断册次
@@ -10,16 +10,8 @@
  * 前端据此按所选学科过滤、画雷达图、展示课本册次，彻底替代写死的 k1~k6。
  */
 const cloudbase = require('@cloudbase/js-sdk')
+const identity = require('./identity.js') // P2 身份解析：网关签名身份 / 微信 openid（见 identity.js）
 
-function getCallerOpenId() {
-  try {
-    const wx = require('wx-server-sdk')
-    wx.init({ env: wx.DYNAMIC_CURRENT_ENV })
-    const ctx = wx.getWXContext() || {}
-    if (ctx.OPENID) return ctx.OPENID
-  } catch (e) { /* 非微信云调用环境 */ }
-  return process.env.WX_OPENID || ''
-}
 function parseEvent(event) {
   if (!event || !event.body) return event || {}
   let raw = event.body
@@ -46,7 +38,7 @@ function parseArr(v) {
 
 exports.main = async (event) => {
   const p = parseEvent(event)
-  const studentId = getCallerOpenId()
+  const studentId = identity.getStudentId(p) // 微信 openid，或 apiGateway 签名注入身份（无有效签名不信任伪造字段）
   if (!studentId) return respond(event, { code: -401, message: '无法验证微信身份，请通过 wx.cloud.callFunction 调用', needWxCall: true })
   const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })
   const db = app.rdb()

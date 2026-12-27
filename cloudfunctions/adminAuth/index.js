@@ -15,6 +15,7 @@
  * 身份：只认微信云调用注入的 openid；账号密码仅用于授权当前微信身份。
  */
 const cloudbase = require('@cloudbase/js-sdk')
+const identity = require('./identity.js') // P2 身份解析：网关签名身份 / 微信 openid（见 identity.js）
 const crypto = require('crypto')
 
 function parseEvent(event) {
@@ -36,15 +37,6 @@ function respond(event, result) {
     }
   }
   return result
-}
-function getCallerOpenId() {
-  try {
-    const wx = require('wx-server-sdk')
-    wx.init({ env: wx.DYNAMIC_CURRENT_ENV })
-    const ctx = wx.getWXContext() || {}
-    if (ctx.OPENID) return ctx.OPENID
-  } catch (e) {}
-  return process.env.WX_OPENID || ''
 }
 function adminEnvList() {
   return String(process.env.ADMIN_OPENIDS || '')
@@ -81,7 +73,7 @@ const LOGIN_LOCK_MINUTES = 15
 
 exports.main = async (event) => {
   const p = parseEvent(event)
-  const openid = getCallerOpenId()
+  const openid = identity.getWxOpenId() // 管理函数只认微信通道：apiGateway 注入身份在此不授予任何权限
   if (!openid) return respond(event, { code: -401, message: '无法验证微信身份，请通过小程序云调用', needWxCall: true })
 
   const action = p.action || 'check'

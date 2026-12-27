@@ -20,17 +20,8 @@
  *   全题型透传：q_type 决定前端控件与判分方式；主观题带 scoring_points/score 供 AI 判分。
  */
 const cloudbase = require('@cloudbase/js-sdk')
+const identity = require('./identity.js') // P2 身份解析：网关签名身份 / 微信 openid（见 identity.js）
 
-/** 取微信云调用注入的真实身份 openid（唯一可信来源）；取不到返回 '' */
-function getCallerOpenId() {
-  try {
-    const wx = require('wx-server-sdk')
-    wx.init({ env: wx.DYNAMIC_CURRENT_ENV })
-    const ctx = wx.getWXContext() || {}
-    if (ctx.OPENID) return ctx.OPENID
-  } catch (e) { /* 非微信云调用环境 */ }
-  return process.env.WX_OPENID || ''
-}
 
 /**
  * HTTP 网关适配：HTTP 触发时业务参数在 event.body（字符串，可能 base64），
@@ -123,8 +114,8 @@ function normalizeQuestion(q) {
 
 exports.main = async (event) => {
   const p = parseEvent(event)
-  // 【安全】身份只认微信云调用注入的 openid，忽略前端传入的 studentId
-  const studentId = getCallerOpenId()
+  // 【安全】身份：微信注入 openid 或 apiGateway 签名注入身份，忽略前端传入的 studentId
+  const studentId = identity.getStudentId(p) // 微信 openid，或 apiGateway 签名注入身份（无有效签名不信任伪造字段）
   if (!studentId) return respond(event, { code: -401, message: '无法验证微信身份，请通过 wx.cloud.callFunction 调用', needWxCall: true })
   const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })
   const db = app.rdb()

@@ -11,10 +11,11 @@
  *   - feed       ：{subject, foodId} 购买食物并喂养，成长值累加 food.growth，可重复
  *   - buyDecor   ：{subject, decorId} 购买装饰，永久装扮该农场（去重）
  *
- * 安全：身份只认微信注入的 openid；科目/食物/装饰均走 farmData 白名单校验；
+ * 安全：身份为微信注入 openid 或 apiGateway 签名注入身份（identity.js）；科目/食物/装饰均走 farmData 白名单校验；
  *      能量不足返回 -2；所有扣减写账本（负 delta），与答题奖励账本同口径。
  */
 const cloudbase = require('@cloudbase/js-sdk')
+const identity = require('./identity.js') // P2 身份解析：网关签名身份 / 微信 openid（见 identity.js）
 const fd = require('./farmData.js')
 
 function parseEvent(event) {
@@ -34,15 +35,6 @@ function respond(event, result) {
     }
   }
   return result
-}
-function getCallerOpenId() {
-  try {
-    const wx = require('wx-server-sdk')
-    wx.init({ env: wx.DYNAMIC_CURRENT_ENV })
-    const ctx = wx.getWXContext() || {}
-    if (ctx.OPENID) return ctx.OPENID
-  } catch (e) {}
-  return process.env.WX_OPENID || ''
 }
 function parseArr(v) {
   if (Array.isArray(v)) return v
@@ -97,7 +89,7 @@ async function ensureGamification(db, studentId, nowIso) {
 
 exports.main = async (event) => {
   const p = parseEvent(event)
-  const studentId = getCallerOpenId()
+  const studentId = identity.getStudentId(p) // 微信 openid，或 apiGateway 签名注入身份（无有效签名不信任伪造字段）
   if (!studentId) {
     return respond(event, { code: -401, message: '无法验证微信身份，请通过 wx.cloud.callFunction 调用', needWxCall: true })
   }

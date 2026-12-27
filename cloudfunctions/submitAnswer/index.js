@@ -18,19 +18,10 @@
  * }
  */
 const cloudbase = require('@cloudbase/js-sdk')
+const identity = require('./identity.js') // P2 身份解析：网关签名身份 / 微信 openid（见 identity.js）
 const qt = require('./questionTypes.js')
 const badges = require('./badges.js')
 
-/** 取微信云调用注入的真实身份 openid（唯一可信来源）；取不到返回 '' */
-function getCallerOpenId() {
-  try {
-    const wx = require('wx-server-sdk')
-    wx.init({ env: wx.DYNAMIC_CURRENT_ENV })
-    const ctx = wx.getWXContext() || {}
-    if (ctx.OPENID) return ctx.OPENID
-  } catch (e) { /* 非微信云调用环境 */ }
-  return process.env.WX_OPENID || ''
-}
 
 /** HTTP 网关适配：HTTP 触发时参数在 event.body（可能 base64）；wx.cloud 直传时在 event 上。 */
 function parseEvent(event) {
@@ -225,8 +216,8 @@ async function refreshAccCache(db, studentId) {
 exports.main = async (event, context) => {
   const p = parseEvent(event)
   const { questionId, answer, selfGrade, knowledgeTags, subject, taskId } = p
-  // 【安全】身份只认微信云调用注入的 openid，忽略前端传入的 studentId
-  const studentId = getCallerOpenId()
+  // 【安全】身份：微信注入 openid 或 apiGateway 签名注入身份，忽略前端传入的 studentId
+  const studentId = identity.getStudentId(p) // 微信 openid，或 apiGateway 签名注入身份（无有效签名不信任伪造字段）
   if (!studentId) return respond(event, { code: -401, message: '无法验证微信身份，请通过 wx.cloud.callFunction 调用', needWxCall: true })
   const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })
   const db = app.rdb()
@@ -254,6 +245,62 @@ exports.main = async (event, context) => {
       return respond(event, { code: 0, errorType: String(p.errorType), source: src })
     } catch (e) {
       return respond(event, { code: -1, message: e && e.message })
+    }
+  }
+  // 【v1.0.5 已攻克错题】action=conqueredList：只读本人已攻克错题 + 题目详情。
+  // 攻克口径与答题落账一致：status='conquered' 且 continuous_correct>=2 且 review_stage>=3
+  // （落账时三者同时达成；列表再复核后两项，防历史脏数据混入）。
+  // 入参 { subject? }；出参 { code:0, total, items:[{wrong..., question:{...}}] }，
+  // question 字段与 reviewQueue 下发同形（options/answer/tags 已解析），前端可直接渲染解析。
+  if (p.action === 'conqueredList') {
+    try {
+      const wb = await db.from('zx_wrongbook').select('*')
+        .eq('student_id', studentId).eq('status', 'conquered')
+        .gte('continuous_correct', 2).gte('review_stage', 3).limit(1000)
+      const rows = (wb.data || []).filter(function (w) {
+        return Number(w.continuous_correct) >= 2 && Number(w.review_stage) >= 3
+      })
+      if (!rows.length) return respond(event, { code: 0, total: 0, items: [] })
+      const qmap = {}
+      const ids = rows.map(function (w) { return w.question_id }).filter(Boolean)
+      for (let i = 0; i < ids.length; i += 50) {
+        const qr = await db.from('zx_questions').select('*').in('id', ids.slice(i, i + 50))
+        ;(qr.data || []).forEach(function (q) { qmap[q.id] = q })
+      }
+      let wantSubject = String(p.subject || '')
+      try { wantSubject = decodeURIComponent(wantSubject) } catch (e) {}
+      const items = rows.map(function (w) {
+        const q = qmap[w.question_id]
+        if (!q) return null
+        if (wantSubject && (q.subject || '') !== wantSubject) return null
+        return {
+          id: w.id, question_id: w.question_id, status: 'conquered',
+          error_type: w.error_type || 'knowledge',
+          wrong_count: Number(w.wrong_count) || 0,
+          continuous_correct: Number(w.continuous_correct) || 0,
+          review_stage: Number(w.review_stage) || 0,
+          first_wrong_at: w.first_wrong_at || '', last_wrong_at: w.last_wrong_at || '',
+          next_review_at: w.next_review_at || '',
+          question: {
+            id: q.id, q_type: qt.normalizeType(q.q_type), stem: q.stem || '',
+            options: parseArr(q.options), answer: qt.asValue(q.answer),
+            scoring_points: qt.asValue(q.scoring_points) || [],
+            score: Number(q.score) || 0, analysis: q.analysis || '',
+            subject: q.subject || '', tags: parseArr(q.knowledge_tags),
+            knowledge_tags: parseArr(q.knowledge_tags),
+            knowledge_points: parseArr(q.knowledge_points),
+            original: q.original || '', scope: q.scope || 'user'
+          }
+        }
+      }).filter(Boolean)
+      // 最近攻克（last_wrong_at 只是末次答错时间，无攻克时间列；按连对数/阶段降序、末次答错降序）
+      items.sort(function (a, b) {
+        return (b.review_stage - a.review_stage) ||
+          String(b.last_wrong_at).localeCompare(String(a.last_wrong_at))
+      })
+      return respond(event, { code: 0, total: items.length, items: items })
+    } catch (e) {
+      return respond(event, { code: -1, message: '已攻克错题加载失败：' + ((e && e.message) || '请稍后重试') })
     }
   }
   // 【快速复习】action=reviewAnswer：错题本过卡模式自评（记住了/没记住）。

@@ -28,6 +28,7 @@
  * 出参：{ code:0, paperId, subject, questions:[...], engine:'ai'|'demo'|'excel', note }
  */
 const cloudbase = require('@cloudbase/js-sdk')
+const identity = require('./identity.js') // P2 身份解析：网关签名身份 / 微信 openid（见 identity.js）
 const tcb = require('@cloudbase/node-sdk')
 const crypto = require('crypto')
 const XLSX = require('xlsx')
@@ -38,16 +39,6 @@ const kbook = require('./knowledgeBook.js')
 const kdict = require('./kdict.js')
 const contentCheck = require('./contentCheck.js')
 
-/** 取微信云调用注入的真实身份 openid（唯一可信来源）；取不到返回 '' */
-function getCallerOpenId() {
-  try {
-    const wx = require('wx-server-sdk')
-    wx.init({ env: wx.DYNAMIC_CURRENT_ENV })
-    const ctx = wx.getWXContext() || {}
-    if (ctx.OPENID) return ctx.OPENID
-  } catch (e) { /* 非微信云调用环境 */ }
-  return process.env.WX_OPENID || ''
-}
 
 /** 管理员 openid 环境变量白名单 */
 function adminEnvList() {
@@ -135,11 +126,30 @@ function parseArr(v) {
   return []
 }
 
+/**
+ * fileUrl 只认本环境云存储（v1.0.3 直传安全边界）：小程序 wx.cloud.uploadFile 的
+ * 临时 URL 与安卓 apiGateway upload.sign 的预签名 GET 都落在本环境存储桶
+ * （CDN 域 <bucket>.tcb.qcloud.la / COS 域 <bucket>.cos.<region>.myqcloud.com）。
+ * 任意外链一律拒绝，防借识别函数下载内网/任意 URL（SSRF）。
+ */
+const OWN_STORAGE_HOSTS = [
+  '7072-progressive-zupu-d8eb6lsc7ee9feb-1526320157.tcb.qcloud.la',
+  '7072-progressive-zupu-d8eb6lsc7ee9feb-1526320157.cos.ap-shanghai.myqcloud.com'
+]
+function isOwnStorageUrl(url) {
+  try {
+    const u = new URL(String(url || ''))
+    return u.protocol === 'https:' && OWN_STORAGE_HOSTS.indexOf(u.hostname) >= 0
+  } catch (e) { return false }
+}
+const DOWNLOAD_MAX_BYTES = 15 * 1024 * 1024
+
 /** 按公网临时 URL 下载文件为 Buffer（PG 环境主链路：wx-server-sdk.downloadFile 在 PG 不支持） */
 function downloadUrlBuffer(url) {
   return new Promise(function (resolve, reject) {
     let u
     try { u = new URL(url) } catch (e) { reject(new Error('文件 URL 无效')); return }
+    if (!isOwnStorageUrl(url)) { reject(new Error('文件地址不属于本应用云存储，已拒绝')); return }
     const mod = (u.protocol === 'http:') ? require('http') : require('https')
     const req = mod.get(url, function (res) {
       // 跟随重定向（COS 临时链接偶尔 302）
@@ -153,7 +163,14 @@ function downloadUrlBuffer(url) {
         reject(new Error('下载文件 HTTP ' + res.statusCode)); return
       }
       const chunks = []
-      res.on('data', function (c) { chunks.push(c) })
+      let total = 0
+      res.on('data', function (c) {
+        total += c.length
+        if (total > DOWNLOAD_MAX_BYTES) {
+          req.destroy(new Error('文件过大，已停止下载')); return
+        }
+        chunks.push(c)
+      })
       res.on('end', function () { resolve(Buffer.concat(chunks)) })
       res.on('error', reject)
     })
@@ -246,6 +263,7 @@ async function aiExtract(imageBase64, fileUrl, mimeType, subject, dictPrompt, si
   let mediaBlock
   const mime = /png/i.test(mimeType || '') ? 'image/png' : 'image/jpeg'
   if (fileUrl && /^https?:\/\//i.test(fileUrl)) {
+    if (!isOwnStorageUrl(fileUrl)) throw new Error('文件地址不属于本应用云存储，已拒绝')
     // 【v1.9.38】图片改走公网 URL：云端下载 Buffer 转 base64 拼 image_url 块，
     // 彻底绕开 wx.cloud.callFunction 入参 1MB 限制（真机 base64 直传反复报 exceed max size）。
     // PDF 仍走 file 块（GLM 文件输入只接受公网 URL）。
@@ -339,14 +357,19 @@ async function invalidateSourcesCache(db, openid) {
 
 exports.main = async (event) => {
   const p = parseEvent(event)
-  const { action, fileID, fileUrl, excelBase64, fileName, subject, paperId, questionId, patch, imageBase64, mimeType, enabled, original, scope, filters, doInit, asSystem, targetStudentId, question } = p
-  // 【安全】身份只认微信云调用注入的 openid，忽略前端传入的 studentId
-  const studentId = getCallerOpenId()
+  const { action, fileID, fileUrl, fileUrls, title, excelBase64, fileName, subject, paperId, questionId, patch, imageBase64, mimeType, enabled, original, scope, filters, doInit, asSystem, targetStudentId, question } = p
+  // 【安全】身份：微信云调用注入的 openid，或 apiGateway 签名注入身份
+  // （无有效签名不信任伪造的 __gw 字段；网关身份永不授予管理员，见 wantSystem/callerIsAdmin）
+  const idn = identity.getIdentity(p)
+  const studentId = idn.studentId
   if (!studentId) return respond(event, { code: -401, message: '无法验证微信身份，请通过 wx.cloud.callFunction 调用', needWxCall: true })
 
   // 【v1.9.13】管理端导入：asSystem=true 时校验管理员身份；通过后题以 scope='system' 写草稿，
   // 校对确认（confirm）时再发布到公共题库并分发给所有用户。非管理员一律拒绝。
   let wantSystem = asSystem === true || asSystem === 'true' || asSystem === 1
+  if (wantSystem && idn.viaGateway) {
+    return respond(event, { code: -403, message: '系统试卷导入仅限小程序管理员操作' })
+  }
   if (wantSystem) {
     const envAdmins = adminEnvList()
     let adminRows = []
@@ -581,6 +604,22 @@ exports.main = async (event) => {
           return respond(event, { code: -403, message: '非管理员，无法发布系统试卷' })
         }
       }
+      // 【v1.0.5 整卷导入校对】确认时可带 title/subject：校对页改的试卷名/科目在此落库。
+      // 试卷名同时是题目 original 分组键（试卷列表按 subject+original+scope 合并），
+      // 三处（zx_papers.title/original/subject + zx_questions.original/subject）一起改才不串组。
+      // 系统试卷不走此路（管理员发布口径不变）；小程序旧调用不带两字段 = 行为不变。
+      const wantTitle = (!isSystem && typeof title === 'string' && title.trim()) ? title.trim().slice(0, 200) : ''
+      const wantSubject = (!isSystem && typeof subject === 'string' && subject.trim()) ? subject.trim().slice(0, 20) : ''
+      if (wantTitle || wantSubject) {
+        const qPatch = {}
+        if (wantTitle) qPatch.original = wantTitle
+        if (wantSubject) qPatch.subject = wantSubject
+        const upMeta = await db.from('zx_questions').update(qPatch)
+          .eq('student_id', studentId).eq('paper_id', paperId)
+        if (upMeta && upMeta.error) {
+          return respond(event, { code: -1, message: '试卷名/科目保存失败：' + (upMeta.error.message || '请重试') })
+        }
+      }
       const pending = await db.from('zx_questions')
         .select('*').eq('student_id', studentId).eq('paper_id', paperId).limit(500)
       const rows = pending.data || []
@@ -588,7 +627,10 @@ exports.main = async (event) => {
       for (const q of rows) {
         await db.from('zx_questions').update({ confirmed: true, need_confirm: false }).eq('id', q.id)
       }
-      await db.from('zx_papers').update({ confirm_status: 'confirmed', question_count: rows.length })
+      const paperPatch = { confirm_status: 'confirmed', question_count: rows.length }
+      if (wantTitle) { paperPatch.title = wantTitle; paperPatch.original = wantTitle }
+      if (wantSubject) paperPatch.subject = wantSubject
+      await db.from('zx_papers').update(paperPatch)
         .eq('id', paperId).eq('student_id', studentId)
 
       // 系统题：发布到公共题库 demo_student + 分发给所有已有用户
@@ -1063,6 +1105,7 @@ exports.main = async (event) => {
   // 权限：普通用户只能删自己上传的题（本人名下 scope='user' 的行）；
   // 管理员可删全部——删系统题时连公共主库（demo_student）与分发给所有用户的副本一并删。
   async function callerIsAdmin(db) {
+    if (idn.viaGateway) return false // 网关身份永不授予管理员，即使 studentId 在管理员名单
     const envAdmins = adminEnvList()
     if (envAdmins.indexOf(studentId) >= 0) return true
     // js-sdk 的查询错误在结果 .error 里（await 不抛），旧写法把读失败当成「名单为空」
@@ -1424,6 +1467,154 @@ exports.main = async (event) => {
       })
     } catch (e) {
       return respond(event, { code: -1, message: e && e.message })
+    }
+  }
+
+  // ============ 【v1.0.5 整卷导入·多页】action=importPaperPages ============
+  // 安卓整卷导入：多页照片直传云存储后传 fileUrls[]（只认本环境存储，aiExtract 内复核），
+  // 逐页整卷拆题（SYSTEM_PROMPT，每页最多 10 题）合并成一份草稿试卷（scope=user，
+  // need_confirm），前端校对（删题 updateQuestion/deleteQuestion）后 confirm 入库，
+  // 与小程序 pait 单图整卷 → check 校对 → confirm 同链路，只是多页合并 + 失败不降级样题：
+  // 任一页失败不拖垮整卷，成功页先建草稿、failedPages 回前端提示重试该页（照片不丢）；
+  // 全部失败明确报错、不写库、绝不拿样题顶替。跨页同题干去重（相邻页重叠拍摄）。
+  // 入参 { fileUrls:[1..8], subject, title? }；出参 { code:0, paperId, subject, title,
+  //   questions, failedPages:[{page,message}], deduped, engine:'ai', note }
+  if (action === 'importPaperPages') {
+    const appDb = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })
+    const db = appDb.rdb()
+    try {
+      if ((process.env.RECOGNIZE_MODE || 'ai') === 'demo') {
+        return respond(event, { code: -1, message: '识别服务未开启，暂时无法整卷导入' })
+      }
+      const urls = (Array.isArray(fileUrls) ? fileUrls : [])
+        .map(function (u) { return String(u || '').trim() }).filter(Boolean).slice(0, 8)
+      if (!urls.length) return respond(event, { code: -1, message: '没有收到试卷照片，请重新拍摄或选图' })
+      const subj = String(subject || '数学').trim().slice(0, 20) || '数学'
+      const paperTitle = String(title || fileName || ('整卷导入·' + subj)).trim().slice(0, 200) || ('整卷导入·' + subj)
+      // 每日识别上限与默认整卷动作同口径（按当天 source='ai' 试卷数计，一次多页算一份）
+      try {
+        const limit = Number(process.env.RECOGNIZE_DAILY_LIMIT || 10)
+        const today = new Date().toISOString().slice(0, 10)
+        const todayCount = await db.from('zx_papers')
+          .select('id').eq('student_id', studentId).eq('source', 'ai')
+          .gte('created_at', today + 'T00:00:00.000Z').limit(limit + 1)
+        if ((todayCount.data || []).length >= limit) {
+          return respond(event, {
+            code: -429,
+            message: '今日识别次数已达上限（' + limit + ' 次/天），请明天再试或联系管理员',
+            limit
+          })
+        }
+      } catch (e) { console.warn('[recognize] importPaperPages 频率检查失败，放行：', e && e.message) }
+      let dict = null
+      let dictPrompt = ''
+      try {
+        dict = await kdict.load(db, subj)
+        if (kdict.hasDict(dict)) dictPrompt = kdict.promptList(dict)
+        else dict = null
+      } catch (e) { dict = null }
+      const failedPages = []
+      let questions = []
+      // 两页并发：云函数超时 120 秒，逐页串行多页易超时；并发过高怕模型限流，取 2。
+      // 结果按页序回填，题目顺序与拍摄顺序一致。
+      const perPage = urls.map(function () { return null })
+      for (let i = 0; i < urls.length; i += 2) {
+        await Promise.all(urls.slice(i, i + 2).map(async function (url, j) {
+          const idx = i + j
+          try {
+            perPage[idx] = await aiExtract(null, url, 'image/jpeg', subj, dictPrompt, false)
+          } catch (e) {
+            failedPages.push({ page: idx + 1, message: '第 ' + (idx + 1) + ' 页识别失败：' + ((e && e.message) || '请拍清楚一点重试') })
+          }
+        }))
+      }
+      failedPages.sort(function (a, b) { return a.page - b.page })
+      perPage.forEach(function (pageQs, i) {
+        ;(pageQs || []).forEach(function (q) { q.page = i + 1; questions.push(q) })
+      })
+      // 跨页同题干去重（空白归一后比较，保留先出现的一道）
+      const seenStems = {}
+      let deduped = 0
+      questions = questions.filter(function (q) {
+        const k = String(q.stem || '').replace(/\s+/g, ' ').trim()
+        if (!k) return false
+        if (seenStems[k]) { deduped++; return false }
+        seenStems[k] = true
+        return true
+      })
+      if (dict) {
+        questions.forEach(function (q) { q.knowledge_tags = kdict.mapTags(dict, q.knowledge_tags).codes })
+      }
+      questions = questions.map(function (q) {
+        const meta = qmeta.inferMeta(paperTitle, { year: q.year, grade: q.grade, region: q.region })
+        return Object.assign({}, q, {
+          id: genId('q'), tags: q.knowledge_tags, subject: subj, original: paperTitle,
+          knowledge_points: kbook.buildKnowledgePoints(q.knowledge_tags, q.knowledge_points, subj, meta.grade),
+          year: meta.year, grade: meta.grade, region: meta.region,
+          term: meta.term || (dict ? kdict.termFromTags(dict, q.knowledge_tags) : '')
+        })
+      })
+      const checks = await Promise.all(questions.map(function (q) {
+        return contentCheck.checkText((q.stem || '') + ' ' + (q.analysis || ''), studentId)
+      }))
+      let blocked = 0
+      const safe = []
+      questions.forEach(function (q, i) {
+        if (checks[i] && checks[i].pass) safe.push(q); else blocked++
+      })
+      questions = safe
+      if (!questions.length) {
+        return respond(event, {
+          code: -2, failedPages: failedPages,
+          message: failedPages.length
+            ? '整卷识别失败，照片已保留，请检查网络或拍清楚一点后重试'
+            : '没有识别出题目，请对准整页试卷、拍清楚一点再试'
+        })
+      }
+      const pid = genId('p')
+      const insPaper = await db.from('zx_papers').insert({
+        id: pid, student_id: studentId, scope: writeScope,
+        title: paperTitle, subject: subj,
+        grade: '九年级', source: 'ai', original: paperTitle, file_id: null,
+        question_count: questions.length, ocr_status: 'done',
+        confirm_status: 'draft', created_at: new Date().toISOString()
+      })
+      if (insPaper && insPaper.error) {
+        return respond(event, { code: -1, message: '试卷草稿创建失败：' + (insPaper.error.message || '请重试') })
+      }
+      const rows = questions.map(function (q) {
+        const type = qt.normalizeType(q.q_type)
+        const m = qt.meta(type)
+        return {
+          id: q.id, paper_id: pid, student_id: studentId,
+          scope: writeScope, subject: subj, q_type: type, stem: q.stem,
+          options: JSON.stringify(q.options || []), answer: JSON.stringify(q.answer),
+          scoring_points: JSON.stringify(q.scoring_points || []),
+          score: q.score || (m.family === 'subjective' ? 10 : 2),
+          analysis: q.analysis || '', knowledge_tags: JSON.stringify(q.knowledge_tags || []),
+          knowledge_points: JSON.stringify(kbook.buildKnowledgePoints(q.knowledge_tags, q.knowledge_points, subj, q.grade)),
+          original: paperTitle, year: q.year || 0, grade: q.grade || '', region: q.region || '',
+          confidence: q.confidence || 0.9, need_confirm: true, confirmed: false,
+          created_at: new Date().toISOString()
+        }
+      })
+      const wr = await insertRowsBatched(db, 'zx_questions', rows, 12)
+      if (!wr.ok) {
+        return respond(event, { code: -1, message: '题目写入失败，照片已保留，请重试' })
+      }
+      const noteParts = ['共 ' + urls.length + ' 页，识别 ' + wr.ok + ' 题，请逐题校对后确认入库']
+      if (failedPages.length) noteParts.push(failedPages.map(function (f) { return '第 ' + f.page + ' 页' }).join('、') + '未识别成功，可重试这几页')
+      if (deduped) noteParts.push('跨页重复题已合并 ' + deduped + ' 道')
+      if (blocked) noteParts.push('已过滤 ' + blocked + ' 道违规题')
+      if (wr.failed) noteParts.push(wr.failed + ' 题写入失败')
+      return respond(event, {
+        code: 0, paperId: pid, subject: subj, title: paperTitle,
+        questions: questions, failedPages: failedPages, deduped: deduped,
+        engine: 'ai', imported: wr.ok, writeFailed: wr.failed,
+        note: noteParts.join('；') + '。'
+      })
+    } catch (e) {
+      return respond(event, { code: -1, message: '整卷识别失败：' + ((e && e.message) || '照片已保留，请重试') })
     }
   }
 

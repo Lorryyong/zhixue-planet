@@ -6,3 +6,22 @@ __pycache__/
 # 敏感凭证与 CI 上传脚本绝不入库/打包
 private.key
 ci-upload.js
+
+# 构建产物与依赖（android 分支起）
+dist/
+unpackage/
+android-native/manual/deps/
+android-native/manual/work/
+*.apk
+*.aar
+*.jar
+*.class
+*.dex
+# 密钥与本地配置绝不入库
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+local.properties
+*.env

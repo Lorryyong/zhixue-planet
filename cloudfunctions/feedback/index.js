@@ -8,7 +8,7 @@
  *   - ignore ：忽略，反馈标记 ignored
  * 处理过的反馈 status != 'pending'，自动从待处理清单移除。
  *
- * 身份：只认微信云调用注入的 openid（前端无法伪造）。
+ * 身份：微信云调用注入的 openid，或 apiGateway 签名注入身份（前端无法伪造；管理员动作只认微信通道）。
  * 管理员：ADMIN_OPENIDS 环境变量 ∪ zx_admins 表（与 importQuestions 一致）。
  *
  * 动作（入参 action）：
@@ -17,6 +17,7 @@
  *   - handle ：{ id, handleAction:'fix'|'delete'|'ignore', patch? }（管理员）
  */
 const cloudbase = require('@cloudbase/js-sdk')
+const identity = require('./identity.js') // P2 身份解析：网关签名身份 / 微信 openid（见 identity.js）
 const qt = require('./questionTypes.js')
 
 function parseEvent(event) {
@@ -36,15 +37,6 @@ function respond(event, result) {
     }
   }
   return result
-}
-function getCallerOpenId() {
-  try {
-    const wx = require('wx-server-sdk')
-    wx.init({ env: wx.DYNAMIC_CURRENT_ENV })
-    const ctx = wx.getWXContext() || {}
-    if (ctx.OPENID) return ctx.OPENID
-  } catch (e) {}
-  return process.env.WX_OPENID || ''
 }
 function genId(prefix) {
   return prefix + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
@@ -103,7 +95,8 @@ function safePatch(patch) {
 
 exports.main = async (event) => {
   const p = parseEvent(event)
-  const openid = getCallerOpenId()
+  const idn = identity.getIdentity(p) // 微信 openid，或 apiGateway 签名注入身份（网关身份永不授予管理员）
+  const openid = idn.studentId
   if (!openid) return respond(event, { code: -401, message: '无法验证微信身份，请通过 wx.cloud.callFunction 调用', needWxCall: true })
   const action = p.action || 'list'
   const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })
@@ -135,8 +128,8 @@ exports.main = async (event) => {
       return respond(event, { code: 0, id: row.id, message: '已反馈，感谢你帮我们改进题库' })
     }
 
-    // ===== 管理员校验 =====
-    if (!(await isAdmin(openid, db))) {
+    // ===== 管理员校验（只认微信通道：网关转发的 submit 之外动作一律拒绝） =====
+    if (idn.viaGateway || !(await isAdmin(openid, db))) {
       return respond(event, { code: -403, message: '非管理员，无权访问反馈清单' })
     }
 

@@ -20,6 +20,7 @@
  * 入参：{ action, text, format:'json'|'csv', subject?, syncToExisting? }
  */
 const cloudbase = require('@cloudbase/js-sdk')
+const identity = require('./identity.js') // P2 身份解析：网关签名身份 / 微信 openid（见 identity.js）
 const crypto = require('crypto')
 const qt = require('./questionTypes.js')
 const contentCheck = require('./contentCheck.js')
@@ -48,15 +49,6 @@ function respond(event, result) {
   return result
 }
 
-function getCallerOpenId() {
-  try {
-    const wx = require('wx-server-sdk')
-    wx.init({ env: wx.DYNAMIC_CURRENT_ENV })
-    const ctx = wx.getWXContext() || {}
-    if (ctx.OPENID) return ctx.OPENID
-  } catch (e) { /* 非微信云调用环境 */ }
-  return process.env.WX_OPENID || ''
-}
 
 function adminEnvList() {
   return String(process.env.ADMIN_OPENIDS || '')
@@ -269,7 +261,7 @@ exports.main = async (event) => {
   const p = parseEvent(event)
 
   // 1) 身份：只认微信注入的 openid
-  const openid = getCallerOpenId()
+  const openid = identity.getWxOpenId() // 管理函数只认微信通道：apiGateway 注入身份在此不授予任何权限
   if (!openid) {
     return respond(event, {
       code: -401,

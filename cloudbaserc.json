@@ -22,6 +22,7 @@
     { "name": "radarData", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" },
     { "name": "recognize", "timeout": 120, "runtime": "Nodejs20.19", "handler": "index.main" },
     { "name": "submitAnswer", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" },
-    { "name": "trackEvent", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" }
+    { "name": "trackEvent", "timeout": 60, "runtime": "Nodejs20.19", "handler": "index.main" },
+    { "name": "apiGateway", "timeout": 120, "runtime": "Nodejs20.19", "handler": "index.main" }
   ]
 }

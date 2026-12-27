@@ -1,7 +1,7 @@
 /**
  * 云函数 login —— 微信云调用身份登录 + 首次建档（安全版）
  *
- * 身份来源（唯一可信）：微信云函数运行时注入的 openid。
+ * 身份来源：微信云函数运行时注入的 openid，或 apiGateway 签名注入身份（identity.js，无有效签名不信任）。
  *   - 通过 wx.cloud.callFunction 调用时，微信会在运行时注入 OPENID；
  *   - 优先 wx-server-sdk.getWXContext().OPENID，兜底环境变量 WX_OPENID。
  *   - 【安全】绝不使用前端传入的 studentId / clientId 作为身份——
@@ -21,13 +21,14 @@
  *   - makeupCheckin：用补签卡补一次打卡（消耗1张，写入 checkin_dates 并可能+连续天数）
  *   - listUsers    ：管理员查看所有注册用户列表（管理员白名单：ADMIN_OPENIDS ∪ zx_admins）
  *
- * 身份与安全：只认微信注入的 openid；updateProfile 只写自己的 openid，无法改他人；
+ * 身份与安全：只认上述两条可信通道；网关身份永不授予管理员（listUsers 只认微信通道）；updateProfile 只写自己的 openid，无法改他人；
  *            listUsers 需管理员白名单，非管理员返回 -403。
  *
  * 入参：{ action?, nickname?, avatar? }
  * 出参：{ code:0, studentId, profile?, users? , ... }
  */
 const cloudbase = require('@cloudbase/js-sdk')
+const identity = require('./identity.js') // P2 身份解析：网关签名身份 / 微信 openid（见 identity.js）
 const contentCheck = require('./contentCheck.js')
 
 const DEFAULT_APPID = 'wx8874a19dbd6fa717'
@@ -56,20 +57,6 @@ function respond(event, result) {
   return result
 }
 
-/**
- * 取微信云调用注入的真实身份 openid（唯一可信来源）。
- * 取不到返回 ''，调用方应拒绝本次请求。
- */
-function getCallerOpenId() {
-  try {
-    const wx = require('wx-server-sdk')
-    wx.init({ env: wx.DYNAMIC_CURRENT_ENV })
-    const ctx = wx.getWXContext() || {}
-    if (ctx.OPENID) return ctx.OPENID
-  } catch (e) { /* 未安装 wx-server-sdk 或非微信云调用环境 */ }
-  // 微信云函数运行时也会直接注入环境变量（部分基础库/运行时）
-  return process.env.WX_OPENID || ''
-}
 
 function parseArr(v) {
   if (Array.isArray(v)) return v
@@ -116,8 +103,10 @@ function parseSettings(v) {
 exports.main = async (event) => {
   const p = parseEvent(event)
 
-  // 1) 身份：只认微信注入的 openid，前端传什么都不信
-  const studentId = getCallerOpenId()
+  // 1) 身份：微信注入的 openid，或 apiGateway 签名注入身份（无有效签名不信任伪造字段）；
+  //    网关身份永不授予管理员（listUsers 只认微信通道，见下）
+  const idn = identity.getIdentity(p)
+  const studentId = idn.studentId
   if (!studentId) {
     return respond(event, {
       code: -401,
@@ -331,8 +320,8 @@ exports.main = async (event) => {
       const rowValid = function (row) {
         return !!row && !(row.expires_at && new Date(row.expires_at).getTime() <= Date.now())
       }
-      const isAdmin = envList.indexOf(studentId) >= 0 ||
-        adminRows.some(function (r) { return r.openid === studentId && rowValid(r) })
+      const isAdmin = !idn.viaGateway && (envList.indexOf(studentId) >= 0 ||
+        adminRows.some(function (r) { return r.openid === studentId && rowValid(r) }))
       if (!isAdmin) {
         return respond(event, { code: -403, message: '仅管理员可查看用户列表' })
       }

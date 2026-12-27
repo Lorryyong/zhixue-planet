@@ -18,16 +18,8 @@
  * 按周（周一为起点）聚合后 upsert 到 zx_weekly_reports，同一周重复读取返回缓存快照。
  */
 const cloudbase = require('@cloudbase/js-sdk')
+const identity = require('./identity.js') // P2 身份解析：网关签名身份 / 微信 openid（见 identity.js）
 
-function getCallerOpenId() {
-  try {
-    const wx = require('wx-server-sdk')
-    wx.init({ env: wx.DYNAMIC_CURRENT_ENV })
-    const ctx = wx.getWXContext() || {}
-    if (ctx.OPENID) return ctx.OPENID
-  } catch (e) { /* 非微信云调用环境 */ }
-  return process.env.WX_OPENID || ''
-}
 function parseEvent(event) {
   if (!event || !event.body) return event || {}
   let raw = event.body
@@ -94,7 +86,7 @@ function rowToBinding(r) {
 
 exports.main = async (event) => {
   const p = parseEvent(event)
-  const me = getCallerOpenId()
+  const me = identity.getStudentId(p) // 微信 openid，或 apiGateway 签名注入身份（无有效签名不信任伪造字段）
   if (!me) return respond(event, { code: -401, message: '无法验证微信身份，请通过 wx.cloud.callFunction 调用', needWxCall: true })
   const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV })
   const db = app.rdb()

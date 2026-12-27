@@ -1,0 +1,1 @@
+{"dependencies":{"@cloudbase/js-sdk":"^3.11.1","@cloudbase/node-sdk":"^3.18.3","wx-server-sdk":"latest"},"description":"uni-app 迁移 P2：账号密码登录 + token 鉴权 + 白名单业务转发网关","main":"index.js","name":"apiGateway","version":"1.0.0"}
